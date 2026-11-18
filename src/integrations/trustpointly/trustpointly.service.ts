@@ -84,7 +84,8 @@ export class TrustpointlyService {
       });
 
       return this.normalize(data);
-    } catch (err) {
+    } catch (err: any) {
+      this.logger.error(err.message);
       const axiosErr = err as AxiosError;
       const httpStatus = axiosErr.response?.status;
 
