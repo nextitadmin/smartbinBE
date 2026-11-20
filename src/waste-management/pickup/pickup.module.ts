@@ -13,7 +13,7 @@ import { Wallet, WalletSchema } from '@models/wallet.model';
 import { Transaction, TransactionSchema } from '@models/transaction.model';
 import { PickupService } from './pickup.service';
 import { Pickup, PickupSchema } from '@models/pickup';
-import { AgentModule } from '@src/agent/agent.module';
+import { PaymentModule } from '@src/payment/payment.module';
 import { PSPUsers, PSPUsersSchema } from '@models/psp-users.model';
 
 @Module({
@@ -27,6 +27,7 @@ import { PSPUsers, PSPUsersSchema } from '@models/psp-users.model';
       { name: FacilityManager.name, schema: FacilityManagerSchema },
       { name: PSPUsers.name, schema: PSPUsersSchema },
     ]),
+    PaymentModule,
   ],
   providers: [PickupService],
   exports: [PickupService],

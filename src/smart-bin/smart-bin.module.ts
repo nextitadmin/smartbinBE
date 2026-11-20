@@ -13,6 +13,7 @@ import { Wallet, WalletSchema } from '@models/wallet.model';
 import { Transaction, TransactionSchema } from '@models/transaction.model';
 import { SmartBinService } from './smart-bin.service';
 import { AgentModule } from '@src/agent/agent.module';
+import { PaymentModule } from '@src/payment/payment.module';
 import { Facility, FacilitySchema } from '@models/facilities';
 import { TeamMember, TeamMemberSchema } from '../models/team.model';
 import { Lga, LgaSchema } from '@models/lgas.model';
@@ -33,6 +34,7 @@ import { Lga, LgaSchema } from '@models/lgas.model';
       { name: Lga.name, schema: LgaSchema },
     ]),
     AgentModule,
+    PaymentModule,
   ],
   controllers: [],
   providers: [SmartBinService],

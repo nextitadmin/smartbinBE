@@ -19,6 +19,7 @@ import { SmartBinService } from '@src/smart-bin/smart-bin.service';
 import { SmartBin, SmartBinSchema } from '@models/smart-bin.model';
 import { Bill, BillSchema } from '@models/bill.model';
 import { TransactionModule } from '@src/transaction/transaction.module';
+import { PaymentModule } from '@src/payment/payment.module';
 import { UserKyc, UserKycSchema } from '@models/user-kyc.model';
 import { Branch, BranchSchema } from '@models/branch.model';
 import { WalletController } from './wallet.controller';
@@ -48,6 +49,7 @@ import { Lga, LgaSchema } from '@models/lgas.model';
       { name: Lga.name, schema: LgaSchema },
     ]),
     forwardRef(() => TransactionModule),
+    PaymentModule,
   ],
   providers: [
     WalletService,

@@ -60,6 +60,7 @@ import { LAGOS_LGAS } from '@src/utility/utility.constants';
 import { timestamp } from 'rxjs';
 import { IsPhoneNumber } from 'class-validator';
 import { Lga } from '@models/lgas.model';
+import { MdaPaymentService } from '@src/payment/mda-payment.service';
 
 @Injectable()
 export class SmartBinService {
@@ -80,6 +81,7 @@ export class SmartBinService {
     @InjectModel(TeamMember.name)
     private readonly teamMemberModel: Model<TeamMember>,
     @InjectModel(Lga.name) private readonly lgaModel: Model<Lga>,
+    private readonly mdaPaymentService: MdaPaymentService,
   ) { }
 
   async getResidentBinApplication(residentId: string, page = 1, limit = 10) {
@@ -171,9 +173,19 @@ export class SmartBinService {
       }),
     ]);
 
+    const checkout = applicationData.transactionReference
+      ? null
+      : await this.mdaPaymentService.openCheckout(generateTransactionRef);
+
     return {
       application: newBinApplication,
       transactionReference: generateTransactionRef,
+      ...(checkout && {
+        billReference: checkout.billReference,
+        paymentUrl: checkout.paymentUrl,
+        agencyCode: checkout.agencyCode,
+        revenueCode: checkout.revenueCode,
+      }),
     };
   }
 
@@ -285,9 +297,19 @@ export class SmartBinService {
       }),
     ]);
 
+    const checkout = applicationData.transactionReference
+      ? null
+      : await this.mdaPaymentService.openCheckout(generateTransactionRef);
+
     return {
       application: newBinApplication,
       transactionReference: generateTransactionRef,
+      ...(checkout && {
+        billReference: checkout.billReference,
+        paymentUrl: checkout.paymentUrl,
+        agencyCode: checkout.agencyCode,
+        revenueCode: checkout.revenueCode,
+      }),
     };
   }
 

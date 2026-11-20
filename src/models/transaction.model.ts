@@ -52,6 +52,10 @@ export interface TransactionAttributes {
   walletId?: Types.ObjectId;
   amount: number;
   transactionReference: string;
+  /** ABC bill reference returned by TrustPointly. Pay4IT tx_reference. */
+  billReference?: string;
+  /** Pay4IT collection URL the frontend opens for this payment. */
+  paymentUrl?: string;
   status: TransactionStatus;
   service: ServiceType;
   paymentMethod: PaymentMethod;
@@ -95,6 +99,12 @@ export class Transaction implements TransactionAttributes {
 
   @Prop({ required: true })
   transactionReference: string;
+
+  @Prop()
+  billReference?: string;
+
+  @Prop()
+  paymentUrl?: string;
 
   @Prop({
     type: String,
@@ -151,6 +161,10 @@ TransactionSchema.index(
   {
     unique: true,
   },
+);
+TransactionSchema.index(
+  { billReference: 1 },
+  { unique: true, sparse: true },
 );
 
 TransactionSchema.pre<TransactionDocument>('find', function (next) {

@@ -45,6 +45,7 @@ import { PayerService } from '@src/payer/payer.service';
 import { TeamMember, TeamMemberSchema } from '@models/team.model';
 import { UserKycRepository } from '@models/repository/user-kyc.repository';
 import { Lga,LgaSchema } from '@models/lgas.model';
+import { PaymentModule } from '@src/payment/payment.module';
 @Module({
   imports: [
     MongooseModule.forFeature([
@@ -67,6 +68,7 @@ import { Lga,LgaSchema } from '@models/lgas.model';
     ]),
     WalletModule,
     PickupModule,
+    PaymentModule,
     DashboardModule,
     forwardRef(() => NotificationModule),
     forwardRef(() => KycModule),

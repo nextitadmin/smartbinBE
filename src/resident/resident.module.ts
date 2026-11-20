@@ -42,6 +42,7 @@ import { WalletModule } from '@src/wallet/wallet.module';
 // import { AdminResidentController } from './admin.controller';
 import { TeamMember, TeamMemberSchema } from '@models/team.model';
 import { Lga, LgaSchema } from '@models/lgas.model';
+import { PaymentModule } from '@src/payment/payment.module';
 @Module({
   imports: [
     MongooseModule.forFeature([
@@ -89,6 +90,7 @@ import { Lga, LgaSchema } from '@models/lgas.model';
       {name: Lga.name, schema:LgaSchema}
     ]),
     SmartBinModule,
+    PaymentModule,
     forwardRef(() => KycModule),
     DashboardModule,
     PickupModule,

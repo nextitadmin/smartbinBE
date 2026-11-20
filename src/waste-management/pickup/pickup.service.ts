@@ -34,6 +34,7 @@ import {
 import { AdminUser, AuthUser, PspUser } from '@common/types';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PspUsersDocument, PSPUsers } from '@models/psp-users.model';
+import { MdaPaymentService } from '@src/payment/mda-payment.service';
 import { PspTeamMember } from '@common/types';
 
 @Injectable()
@@ -54,6 +55,7 @@ export class PickupService {
     @InjectModel(PSPUsers.name)
     private readonly pspMembersModel: Model<PspUsersDocument>,
     private readonly eventEmitter: EventEmitter2,
+    private readonly mdaPaymentService: MdaPaymentService,
   ) {}
 
   //  findAll pickups
@@ -206,9 +208,24 @@ export class PickupService {
         },
       }),
     ]);
+    const checkout = applicationData.transactionReference
+      ? null
+      : await this.mdaPaymentService.openCheckout(generateTransactionRef);
+
+    if (checkout) {
+      wastePickupApplicaiton.billReference = checkout.billReference;
+      await wastePickupApplicaiton.save();
+    }
+
     return {
       application: wastePickupApplicaiton,
       transactionReference: generateTransactionRef,
+      ...(checkout && {
+        billReference: checkout.billReference,
+        paymentUrl: checkout.paymentUrl,
+        agencyCode: checkout.agencyCode,
+        revenueCode: checkout.revenueCode,
+      }),
     };
   }
 

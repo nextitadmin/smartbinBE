@@ -15,6 +15,10 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { Topics } from '@common/topics';
 import { TransactionCompletedJob } from '@src/transaction/dto/transaction-completed.job';
+import {
+  extractPaymentReference,
+  isFailedPaymentStatus,
+} from './mda-checkout';
 
 @Injectable()
 export class PaymentService {
@@ -39,13 +43,42 @@ export class PaymentService {
       throw new BadRequestException('Invalid payment!');
     }
 
-    const [provider, key] = paymentProviderKey.split(':');
+    const [provider] = paymentProviderKey.split(':');
     if (provider === 'PAY4IT') {
-      const [notificationItem] = notification.notificationItems;
-      const { notificationRequestItem } = notificationItem;
-      const reference = notificationRequestItem.data.reference;
-      if (environment === 'production') {
-        const response = await this.pay4ItProvider.verifyPayment(reference);
+      const providerReference = extractPaymentReference(notification);
+      if (!providerReference) {
+        throw new BadRequestException('Invalid payment!');
+      }
+
+      const transaction = await this.transactionModel
+        .findOne({
+          $or: [
+            { transactionReference: providerReference },
+            { billReference: providerReference },
+          ],
+        })
+        .select('transactionReference billReference')
+        .lean();
+
+      if (!transaction) {
+        throw new NotFoundException('Transaction not found');
+      }
+
+      const notificationRequestItem =
+        notification.notificationItems?.[0]?.notificationRequestItem;
+
+      // MDA collections are confirmed on the bill reference. The Seerbit
+      // query only applies to payments that were not raised as MDA bills.
+      if (transaction.billReference) {
+        if (isFailedPaymentStatus(notification)) {
+          throw new UnprocessableEntityException(
+            'Payment verification failed or not successful',
+          );
+        }
+      } else if (environment === 'production') {
+        const response = await this.pay4ItProvider.verifyPayment(
+          providerReference,
+        );
         if (
           response.status !== 'success' &&
           response.data.status !== 'Successful'
@@ -55,9 +88,10 @@ export class PaymentService {
           );
         }
       }
+
       return await this.queueTransactionCompleted(
-        reference,
-        notificationRequestItem,
+        transaction.transactionReference,
+        notificationRequestItem ?? notification,
       );
     }
 
@@ -67,8 +101,13 @@ export class PaymentService {
 
   async tsq(reference: string) {
     const tx = await this.transactionModel
-      .findOne({ transactionReference: reference })
-      .select('status transactionReference')
+      .findOne({
+        $or: [
+          { transactionReference: reference },
+          { billReference: reference },
+        ],
+      })
+      .select('status transactionReference billReference paymentUrl')
       .lean();
     if (!tx) {
       throw new NotFoundException('Transaction not found');

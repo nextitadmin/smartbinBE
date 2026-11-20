@@ -47,6 +47,21 @@ export interface ConfigAttributes {
     publicKey: string;
     secretKey: string;
   };
+  mda: {
+    baseUrl: string;
+    apiKey?: string;
+    agencyCode: string;
+    revenueCode: string;
+    revenueCodes: {
+      wasteDisposal?: string;
+      subscription?: string;
+      smartBin?: string;
+      walletTopUp?: string;
+    };
+    pay4it: {
+      mdaKey: string;
+    };
+  };
   CACHE_URL?: string;
   subscriptionExpiry: {
     enabled: boolean;
@@ -98,6 +113,23 @@ const config = (): ConfigAttributes => ({
   PAY4IT: {
     publicKey: process.env.PAY4IT_PUBLIC_KEY,
     secretKey: process.env.PAY4IT_SECRET_KEY,
+  },
+  mda: {
+    baseUrl:
+      process.env.TRUSTPOINTLY_REVPAY_BASE_URL ||
+      'https://trustpointly-internal-staging.azurewebsites.net',
+    apiKey: process.env.TRUSTPOINTLY_REVPAY_API_KEY,
+    agencyCode: process.env.MDA_AGENCY_CODE || 'AGENCY_CODE',
+    revenueCode: process.env.MDA_REVENUE_CODE || 'REVENUE_CODE',
+    revenueCodes: {
+      wasteDisposal: process.env.MDA_REVENUE_CODE_WASTE_DISPOSAL,
+      subscription: process.env.MDA_REVENUE_CODE_SUBSCRIPTION,
+      smartBin: process.env.MDA_REVENUE_CODE_SMART_BIN,
+      walletTopUp: process.env.MDA_REVENUE_CODE_WALLET_TOP_UP,
+    },
+    pay4it: {
+      mdaKey: process.env.PAY4IT_MDA_KEY,
+    },
   },
   CACHE_URL: process.env.CACHE_URL,
   subscriptionExpiry: {
