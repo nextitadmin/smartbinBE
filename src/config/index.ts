@@ -54,9 +54,7 @@ export interface ConfigAttributes {
     revenueCode: string;
     revenueCodes: {
       wasteDisposal?: string;
-      subscription?: string;
       smartBin?: string;
-      walletTopUp?: string;
     };
     pay4it: {
       mdaKey: string;
@@ -123,9 +121,7 @@ const config = (): ConfigAttributes => ({
     revenueCode: process.env.MDA_REVENUE_CODE || 'REVENUE_CODE',
     revenueCodes: {
       wasteDisposal: process.env.MDA_REVENUE_CODE_WASTE_DISPOSAL,
-      subscription: process.env.MDA_REVENUE_CODE_SUBSCRIPTION,
       smartBin: process.env.MDA_REVENUE_CODE_SMART_BIN,
-      walletTopUp: process.env.MDA_REVENUE_CODE_WALLET_TOP_UP,
     },
     pay4it: {
       mdaKey: process.env.PAY4IT_MDA_KEY,

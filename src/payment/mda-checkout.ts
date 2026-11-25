@@ -9,9 +9,7 @@ export interface RevenueCodeConfig {
   agencyCode?: string;
   revenueCode?: string;
   wasteDisposal?: string;
-  subscription?: string;
   smartBin?: string;
-  walletTopUp?: string;
 }
 
 const PAY4IT_COLLECTION_URL = 'https://usepay4it.com/payment/collection';
@@ -36,9 +34,7 @@ export function resolveRevenueCode(
 ): RevenueCodeItem {
   const byService: Partial<Record<ServiceType, string | undefined>> = {
     [ServiceType.WasteDisposal]: config.wasteDisposal,
-    [ServiceType.Subscription]: config.subscription,
     [ServiceType.SmartBinPurchase]: config.smartBin,
-    [ServiceType.WalletTopUp]: config.walletTopUp,
   };
 
   return {

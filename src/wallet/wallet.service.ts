@@ -38,7 +38,6 @@ import { NotificationType } from '@models/notification.model';
 import { ApplicationEnvironment, events } from '@common/constants';
 import { NotificationEvent } from '@src/notification/dto/notification.event';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { MdaPaymentService } from '@src/payment/mda-payment.service';
 
 @Injectable()
 export class WalletService {
@@ -48,7 +47,6 @@ export class WalletService {
     private readonly transactionService: TransactionService,
     private readonly configService: ConfigService<ConfigAttributes>,
     private readonly eventEmitter: EventEmitter2,
-    private readonly mdaPaymentService: MdaPaymentService,
   ) {}
 
   // Resident
@@ -270,18 +268,8 @@ export class WalletService {
       throw new BadRequestException(response.message);
     }
 
-    const checkout = await this.mdaPaymentService.openCheckout(
-      transactionReference,
-    );
-
     return {
-      reference: transactionReference,
       transactionReference,
-      billReference: checkout.billReference,
-      payment_url: checkout.paymentUrl,
-      paymentUrl: checkout.paymentUrl,
-      agencyCode: checkout.agencyCode,
-      revenueCode: checkout.revenueCode,
       callback: this.getWalletCallback(transactionReference),
     };
   }

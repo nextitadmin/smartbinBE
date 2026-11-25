@@ -40,7 +40,6 @@ import { FacilityUsers, FacilityUserSchema } from '@models/facility-users.model'
 import { BillService } from '@src/bill/bill.service';
 import { FacilityManagerBillController } from './bill/bill.controller';
 import { Lga,LgaSchema } from '@models/lgas.model';
-import { PaymentModule } from '@src/payment/payment.module';
 @Module({
   imports: [
     MongooseModule.forFeature([
@@ -64,7 +63,6 @@ import { PaymentModule } from '@src/payment/payment.module';
     SmartBinModule,
     forwardRef(() => KycModule),
     TransactionModule,
-    PaymentModule,
   ],
   controllers: [
     FacilityManagerController,

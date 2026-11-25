@@ -18,6 +18,7 @@ import { Corporate } from '@models/users/corporate.model';
 import { FacilityManager } from '@models/users/facility-manager.model';
 import {
   PaymentMethod,
+  ServiceType,
   Transaction,
   TransactionStatus,
 } from '@models/transaction.model';
@@ -72,6 +73,16 @@ export class MdaPaymentService {
 
     if (transaction.status === TransactionStatus.Successful) {
       throw new BadRequestException('Transaction already completed');
+    }
+
+    if (
+      transaction.service === ServiceType.WalletTopUp ||
+      transaction.service === ServiceType.Subscription ||
+      transaction.service === ServiceType.WalletCharge
+    ) {
+      throw new BadRequestException(
+        'This payment does not use MDA billing',
+      );
     }
 
     if (transaction.billReference && transaction.paymentUrl) {
@@ -169,9 +180,7 @@ export class MdaPaymentService {
       agencyCode: mda.agencyCode,
       revenueCode: mda.revenueCode,
       wasteDisposal: mda.revenueCodes.wasteDisposal,
-      subscription: mda.revenueCodes.subscription,
       smartBin: mda.revenueCodes.smartBin,
-      walletTopUp: mda.revenueCodes.walletTopUp,
     };
   }
 

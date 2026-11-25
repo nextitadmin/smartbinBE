@@ -40,7 +40,6 @@ import { SmartBinModule } from '@src/smart-bin/smart-bin.module';
 import { Lga,LgaSchema } from '@models/lgas.model';
 import { FacilityUsers, FacilityUserSchema } from '@models/facility-users.model';
 import { TrustpointlyModule } from '@src/integrations/trustpointly/trustpointly.module';
-import { PaymentModule } from '@src/payment/payment.module';
 
 @Module({
   imports: [
@@ -96,7 +95,6 @@ import { PaymentModule } from '@src/payment/payment.module';
     forwardRef(() => SmartBinModule),
     ManagementsModule,
     TrustpointlyModule,
-    PaymentModule,
   ],
   providers: [
     AgentService,
