@@ -1,6 +1,7 @@
 import { BinType, LAWMACustomerType } from '@models/smart-bin.model';
 import { LawmaCustomerType } from '@models/users/resident.model';
 import { ApiProperty } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsEmail,
   IsString,
@@ -13,7 +14,12 @@ import {
 } from 'class-validator';
 
 export class CreateResidentAccountDto {
-  @ApiProperty()
+  // Needs a class-validator decorator: the global ValidationPipe runs with
+  // whitelist: true and strips undecorated fields before the service sees them.
+  @ApiProperty({ example: 'PAYER-D7F375C4' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty({ message: 'payerId is required' })
   payerId: string;
 
   @ApiProperty()
@@ -25,7 +31,7 @@ export class CreateResidentAccountDto {
   confirmPassword: string;
 
   @ApiProperty()
-  @IsString()
+  @IsMongoId({ message: 'lgaId must be a valid LGA id' })
   lgaId: string;
 }
 
@@ -42,6 +48,8 @@ export class ResidentLoginDto {
 
 export class ProfileDto {
   @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
   imageUrl: string;
 }
 

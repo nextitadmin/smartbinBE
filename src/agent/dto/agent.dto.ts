@@ -1,5 +1,13 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsMongoId, IsOptional, IsString } from 'class-validator';
+import {
+  IsArray,
+  IsEmail,
+  IsIn,
+  IsMongoId,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 
 export class CreateAgentAccountDto {
   @ApiProperty()
@@ -35,6 +43,8 @@ export class LoginAgentAccountDto {
 
 export class ProfileDto {
   @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
   imageUrl: string;
 }
 
@@ -98,6 +108,7 @@ export class IdParamDTO {
 
 export class UploadUserDto {
   @ApiProperty({ enum: ['resident', 'corporate'] })
+  @IsIn(['resident', 'corporate'])
   customerType: 'resident' | 'corporate';
 
   @ApiProperty({ required: true })
@@ -142,5 +153,6 @@ export class UploadUserDto {
 
 export class UploadUsersRequestDto {
   @ApiProperty({ type: [UploadUserDto] })
+  @IsArray()
   users: UploadUserDto[];
 }

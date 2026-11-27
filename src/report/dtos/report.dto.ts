@@ -27,6 +27,7 @@ export class CreateAutoReportDto {
     enumName: 'ReportType',
     description: 'Type of report to generate',
   })
+  @IsEnum(ReportType)
   type: ReportType; 
 
   @ApiProperty()
@@ -86,6 +87,7 @@ export class CreateAdminReportDto {
     enumName: 'ReportType',
     description: 'Type of report to generate',
   })
+  @IsEnum(ReportType)
   type: ReportType;
 
   @ApiPropertyOptional()
@@ -132,6 +134,7 @@ export class CreateReportDto {
     enumName: 'ReportType',
     description: 'Type of report to generate',
   })
+  @IsEnum(ReportType)
   type: ReportType;
 
   @ApiProperty({

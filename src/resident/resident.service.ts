@@ -77,6 +77,11 @@ export class ResidentService {
       );
     }
 
+    // Never query with a missing payerId: Mongo would match on null.
+    if (!payerId) {
+      throw new BadRequestException('payerId is required');
+    }
+
     const existing = await this.residentModel.findOne({ payerId });
     if (existing) {
       throw new ConflictException(

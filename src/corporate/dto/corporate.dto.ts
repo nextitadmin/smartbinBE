@@ -76,6 +76,8 @@ export class CorporateLoginDto {
 
 export class ProfileDto {
   @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
   imageUrl: string;
 }
 

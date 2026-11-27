@@ -4,6 +4,7 @@ import {
   RecieverType,
 } from '@models/smart-bin.model';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsEmpty,
@@ -445,12 +446,21 @@ export class GetOverviewDto {
 
 export class DeliveryData {
   @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
   receiverName: string;
-  @ApiProperty()
+  @ApiProperty({ enum: RecieverType })
+  @IsEnum(RecieverType)
   receiverType: RecieverType;
   @ApiProperty()
-  deliveredBy:string;
+  @IsString()
+  @IsNotEmpty()
+  deliveredBy: string;
   @ApiProperty()
+  @Transform(({ value }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
   agreeToReceive: boolean;
 }
 

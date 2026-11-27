@@ -104,7 +104,7 @@ export class SmartbinPartnersController {
     return new SuccessResponse('Status updated successfully', update);
   }
 
-  @Patch('team=member/:id/deliver')
+  @Patch('team-member/:id/deliver')
   async deliverSmartbin(@Param('id') id: string, @Body() data: DeliveryData) {
     const update = await this.smartbinPartnersService.deliverBin(id, data);
 
