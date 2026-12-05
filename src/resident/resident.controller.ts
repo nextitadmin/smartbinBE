@@ -73,10 +73,10 @@ export class ResidentController {
   @Public()
   @Post('verify-login')
   async verifyLogin(@Body() body: VerifyResidentLogin) {
-    const agent = await this.residentService.verifyLoginCode(body.code);
-    return new SuccessResponse(agent.message, {
-      token: agent.token,
-      attributes: agent.data,
+    const resident = await this.residentService.verifyLoginCode(body.code);
+    return new SuccessResponse(resident.message, {
+      token: resident.token,
+      attributes: resident.data,
     });
   }
 

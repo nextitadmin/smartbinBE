@@ -80,13 +80,14 @@ export class MdaPaymentService {
       transaction.service === ServiceType.Subscription ||
       transaction.service === ServiceType.WalletCharge
     ) {
-      throw new BadRequestException(
-        'This payment does not use MDA billing',
-      );
+      throw new BadRequestException('This payment does not use MDA billing');
     }
 
     if (transaction.billReference && transaction.paymentUrl) {
-      const revenue = resolveRevenueCode(transaction.service, this.revenueConfig());
+      const revenue = resolveRevenueCode(
+        transaction.service,
+        this.revenueConfig(),
+      );
       return {
         transactionReference: transaction.transactionReference,
         billReference: transaction.billReference,
@@ -193,8 +194,9 @@ export class MdaPaymentService {
 
     let payerId: string | undefined;
     if (userType === UserRole.Resident) {
-      payerId = (await this.residentModel.findOne(query).select(projection).lean())
-        ?.payerId;
+      payerId = (
+        await this.residentModel.findOne(query).select(projection).lean()
+      )?.payerId;
     } else if (userType === UserRole.Agent) {
       payerId = (await this.agentModel.findOne(query).select(projection).lean())
         ?.payerId;
@@ -224,6 +226,17 @@ export class MdaPaymentService {
     harmonized: boolean;
     totalAmount?: number;
   }> {
+    const environment = this.configService.get('applicationEnvironment', {
+      infer: true,
+    });
+    const mdaPayerId = input.payerId.split('-')[1];
+    if (environment === ApplicationEnvironment.Development) {
+      input.payerId = `N-123456`;
+    } else {
+      input.payerId = `N-${mdaPayerId}`;
+    }
+    input.assessmentReference = `SMARTBIN-${input.assessmentReference}`;
+    console.log({ input });
     const mda = this.configService.get('mda', { infer: true });
     const apiKey =
       mda.apiKey || this.configService.get('kyc', { infer: true }).apiKey;
