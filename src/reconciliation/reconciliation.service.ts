@@ -6,6 +6,7 @@ import { Transaction, TransactionStatus } from '@models/transaction.model';
 import { Paging } from '@common/http';
 import { DashboardFilterType } from '@src/super-admin/dto';
 import { ReconciliationFilterDto } from './dto/reconciliation.dto';
+import { escapeRegex } from '@common/utils';
 
 export interface DateRange {
   startDate?: Date;
@@ -51,10 +52,6 @@ export function resolveDateRange(
     default:
       return {};
   }
-}
-
-export function escapeRegex(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 @Injectable()

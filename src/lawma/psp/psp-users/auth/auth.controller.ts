@@ -1,4 +1,4 @@
-import { Body, Controller, Post, Req } from '@nestjs/common';
+import { Body, Controller, Headers, Post, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { PspAuthService } from './auth.service';
 import {
@@ -15,6 +15,8 @@ import {
 } from '@common/decorators/auth.decorator';
 import { PspUser } from '@common/types';
 import { Request as UserRequest } from 'express';
+import { Public } from '@common/guards/public.guard';
+import { CredentialThrottle } from '@common/security';
 
 @ApiTags('PSPs Authentication')
 @Controller({
@@ -24,12 +26,16 @@ import { Request as UserRequest } from 'express';
 export class PspAuthController {
   constructor(private readonly pspAuthService: PspAuthService) {}
 
+  @Public()
+  @CredentialThrottle()
   @Post('login')
   async login(@Body() body: PspLoginDto) {
     await this.pspAuthService.login(body);
     return new SuccessResponse('Verification code sent to your email', null);
   }
 
+  @Public()
+  @CredentialThrottle()
   @Post('verify-login')
   async verifyLogin(@Body() body: VerifyPspLogin, @Req() req: UserRequest) {
     const psp = await this.pspAuthService.verifyLoginCode(body.code, req);
@@ -39,12 +45,16 @@ export class PspAuthController {
     });
   }
 
+  @Public()
+  @CredentialThrottle()
   @Post('request-password-reset')
   async requestPasswordReset(@Body() body: PspForgotPasswordDto) {
     const response = await this.pspAuthService.requestPasswordReset(body);
     return new SuccessResponse(response.message, null);
   }
 
+  @Public()
+  @CredentialThrottle()
   @Post('verify-password-reset')
   async verifyReset(
     @Body() body: PspVerifyResetCodeDto,
@@ -54,13 +64,17 @@ export class PspAuthController {
     return new SuccessResponse('success', response);
   }
 
+  @Public()
+  @CredentialThrottle()
   @Post('reset-password')
-  @PspUserAuth()
   async resetPassword(
-    @AuthenticatedPspUser() psp: PspUser,
+    @Headers('authorization') authorization: string,
     @Body() body: PspResetPasswordDto,
   ) {
-    const response = await this.pspAuthService.resetPassword(psp.id, body);
+    const response = await this.pspAuthService.resetPassword(
+      authorization,
+      body,
+    );
 
     return new SuccessResponse('reset password successful', response);
   }

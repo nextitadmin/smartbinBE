@@ -1,5 +1,6 @@
 import {
   Controller,
+  Headers,
   Post,
   Get,
   Patch,
@@ -42,6 +43,7 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { SuccessResponse, PaginatedSuccessResponse } from '@common/http';
 import { Public } from '@common/guards/public.guard';
+import { CredentialThrottle } from '@common/security';
 import { UpdateSmartBinStatusDto } from '@src/smart-bin/dto/binAppDto';
 import { SmartBinService } from '@src/smart-bin/smart-bin.service';
 import { SmartBinApplicationStatus } from '@models/types';
@@ -63,14 +65,15 @@ export class ResidentController {
   }
 
   @Public()
+  @CredentialThrottle()
   @Post('login')
   async login(@Body() body: ResidentLoginDto) {
     await this.residentService.login(body);
     return new SuccessResponse('Verification code sent to your email', null);
   }
-  ewmjnwewewewwew;
 
   @Public()
+  @CredentialThrottle()
   @Post('verify-login')
   async verifyLogin(@Body() body: VerifyResidentLogin) {
     const resident = await this.residentService.verifyLoginCode(body.code);
@@ -81,6 +84,7 @@ export class ResidentController {
   }
 
   @Public()
+  @CredentialThrottle()
   @Post('request-password-reset')
   async requestPasswordReset(@Body() body: ResidentForgotPasswordDto) {
     const response = await this.residentService.requestPasswordReset(body);
@@ -88,6 +92,7 @@ export class ResidentController {
   }
 
   @Public()
+  @CredentialThrottle()
   @Post('verify-password-reset')
   async verifyReset(
     @Body() body: ResidentVerifyResetCodeDto,
@@ -97,13 +102,15 @@ export class ResidentController {
     return new SuccessResponse('success', response);
   }
 
+  @Public()
+  @CredentialThrottle()
   @Post('reset-password')
   async resetPassword(
-    @AuthenticatedResident() resident: AuthUser,
+    @Headers('authorization') authorization: string,
     @Body() body: ResetPasswordDto,
   ) {
     const response = await this.residentService.resetPassword(
-      resident.id,
+      authorization,
       body,
     );
 

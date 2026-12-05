@@ -142,12 +142,11 @@ const schema = Joi.object<Record<string, string>>({
   DB_URI: Joi.string().required(),
   DB_NAME: Joi.string().default('smartbin_dev'),
 
-  JWT_SECRET: Joi.string().default('N8kNKyW36E9cv1EOLlTjsgDwR9uX'),
+  JWT_SECRET: Joi.string().required(),
   JWT_EXPIRY: Joi.string().default('48h'),
+  SESSION_SECRET: Joi.string().required(),
 
-  ENCRYPTION_KEY: Joi.string().default(
-    'hpuVxHk-vJfr8Nlk8hY2Y6S6Zz0NDiCeoujmZ55u8_nmV6EMyP7x8YNv5-jycyOs',
-  ),
+  ENCRYPTION_KEY: Joi.string().required(),
 
   CLOUDINARY_CLOUD_NAME: Joi.string().required(),
   CLOUDINARY_API_KEY: Joi.string().required(),
@@ -159,7 +158,7 @@ const schema = Joi.object<Record<string, string>>({
   MAIL_SMTP_PORT: Joi.string().required(),
 
   KYC_BASE_URL: Joi.string().uri().default('https://kyc.staging.mymasara.com'),
-  KYC_API_KEY: Joi.string().default('1234567890'),
+  KYC_API_KEY: Joi.string().required(),
 
   FRONTEND_URL: Joi.string().required(),
   ADMIN_FRONTEND_URL: Joi.string().default(

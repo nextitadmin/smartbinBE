@@ -4,6 +4,7 @@ import { Model, Types } from 'mongoose';
 import { Paging } from '@common/http';
 import { Facility, FacilityDocument } from '@models/facilities';
 import { CreateFacilityDto, UpdateFacilityDto } from '../dto/facility.dto';
+import { escapeRegex } from '@common/utils';
 
 
 @Injectable()
@@ -31,9 +32,9 @@ export class FacilityService {
 
         if (search) {
             query.$or = [
-                { buildingName: { $regex: search, $options: 'i' } },
-                { address: { $regex: search, $options: 'i' } },
-                { localGovernment: { $regex: search, $options: 'i' } },
+                { buildingName: { $regex: escapeRegex(search), $options: 'i' } },
+                { address: { $regex: escapeRegex(search), $options: 'i' } },
+                { localGovernment: { $regex: escapeRegex(search), $options: 'i' } },
             ];
         }
 

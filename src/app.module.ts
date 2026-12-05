@@ -25,12 +25,10 @@ import { AppController } from './app.controller';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { SmartBinModule } from './smart-bin/smart-bin.module';
 import { ResidentModule } from './resident/resident.module';
+import { CorporateModule } from './corporate/corporate.module';
 
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
-import { AgentAuthGuard } from '@common/guards/agent.guard';
-import { ResidentAuthGuard } from '@common/guards/resident.guard';
-import { CorporateAuthGuard } from '@common/guards/corporate.guard';
-import { FacilityManagerAuthGuard } from '@common/guards/facility-manager.guard';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { MediaModule } from './media/media.module';
 import { FacilityManagerModule } from './facility-manager/facility-manager.module';
 import { IntegrationsModule } from './integrations/integrations.module';
@@ -58,6 +56,7 @@ import { KycModule } from './kyc/kyc.module';
     MongooseModule.forRootAsync(mongodbConfigOptions),
     JwtModule.registerAsync(jwtConfigOpts),
     CacheModule.registerAsync(cacheModuleConfigOpts),
+    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 100 }]),
     ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     QueuesModule,
@@ -68,6 +67,7 @@ import { KycModule } from './kyc/kyc.module';
     PayerModule,
     AgentModule,
     ResidentModule,
+    CorporateModule,
     FacilityManagerModule,
     BillModule,
     DashboardModule,
@@ -95,23 +95,11 @@ import { KycModule } from './kyc/kyc.module';
     AppService,
     {
       provide: APP_GUARD,
-      useValue: AgentAuthGuard,
+      useClass: ThrottlerGuard,
     },
     {
       provide: APP_GUARD,
-      useValue: ResidentAuthGuard,
-    },
-    {
-      provide: APP_GUARD,
-      useValue: CorporateAuthGuard,
-    },
-    {
-      provide: APP_GUARD,
-      useValue: FacilityManagerAuthGuard,
-    },
-    {
-      provide: APP_GUARD,
-      useValue: AuthGuard,
+      useClass: AuthGuard,
     },
     {
       provide: APP_INTERCEPTOR,

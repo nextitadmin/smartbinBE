@@ -6,6 +6,7 @@ import { Model } from 'mongoose';
 import { AuditLogEvents, LogActionEvent } from './dto/event';
 import { Administrator } from '@models/administrator.model';
 import { AuditLogQueryDto } from './dto/auditLog.dto';
+import { escapeRegex } from '@common/utils';
 
 @Injectable()
 export class AuditLogService {
@@ -43,10 +44,10 @@ export class AuditLogService {
     // Search by action, platform, or ipAddress
     if (search) {
       query['$or'] = [
-        { name: { $regex: search, $options: 'i' } },
-        { action: { $regex: search, $options: 'i' } },
-        { platform: { $regex: search, $options: 'i' } },
-        { ipAddress: { $regex: search, $options: 'i' } },
+        { name: { $regex: escapeRegex(search), $options: 'i' } },
+        { action: { $regex: escapeRegex(search), $options: 'i' } },
+        { platform: { $regex: escapeRegex(search), $options: 'i' } },
+        { ipAddress: { $regex: escapeRegex(search), $options: 'i' } },
       ];
     }
     // Date range filter

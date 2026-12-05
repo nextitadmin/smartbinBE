@@ -274,11 +274,17 @@ export class WalletService {
     };
   }
 
-  async mockWalletCallback(reference: string) {
+  async mockWalletCallback(reference: string, userId: string) {
     if (
-      this.configService.get('applicationEnvironment') ===
+      this.configService.get('applicationEnvironment') !==
       ApplicationEnvironment.Development
     ) {
+      throw new NotFoundException('Request not found');
+    }
+
+    const existing =
+      await this.transactionService.getTransactionByReference(reference);
+    if (String(existing.userId) !== String(userId)) {
       throw new NotFoundException('Request not found');
     }
 

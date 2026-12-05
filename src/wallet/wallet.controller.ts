@@ -32,8 +32,11 @@ export class WalletController {
   }
 
   @Get('mock-verify')
-  async mockVerify(@Query() query: WalletMockVerifyDto) {
-    await this.walletService.mockWalletCallback(query.reference);
+  async mockVerify(
+    @Query() query: WalletMockVerifyDto,
+    @AuthenticatedUser() user: AuthUser,
+  ) {
+    await this.walletService.mockWalletCallback(query.reference, user.id);
     return new SuccessResponse('Wallet callback URL received', null);
   }
 

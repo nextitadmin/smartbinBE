@@ -2,9 +2,11 @@ import { Body, Controller, Get, Param, Patch, Query } from '@nestjs/common';
 import { KycFlowService } from './kycFlow.service';
 import { ApiTags, ApiQuery } from '@nestjs/swagger';
 import { RejectKycDto } from './dto/reject-kyc.dto';
+import { AdminAuth } from '@common/decorators/auth.decorator';
 
 
 @ApiTags('Admin/Kyc Applications')
+@AdminAuth()
 @Controller({
   path: 'lawma/kycs',
   version: '1',

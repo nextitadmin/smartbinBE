@@ -41,7 +41,7 @@ import {
   scheduleDeliveryDto,
 } from './dto/binAppDto';
 import { SmartBinApplicationStatus, UserRole } from '@models/types';
-import { generateRandomChars } from '@common/utils';
+import { escapeRegex, generateRandomChars } from '@common/utils';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   InAppNotificationEvents,
@@ -580,7 +580,7 @@ export class SmartBinService {
     }
 
     if (filters.search) {
-      const searchRegex = { $regex: filters.search, $options: 'i' };
+      const searchRegex = { $regex: escapeRegex(filters.search), $options: 'i' };
 
       const [residentUsers, corporateUsers, agentUsers, facilityUsers] =
         await Promise.all([
@@ -677,7 +677,7 @@ export class SmartBinService {
     }
 
     if (filters.search) {
-      const searchRegex = { $regex: filters.search, $options: 'i' };
+      const searchRegex = { $regex: escapeRegex(filters.search), $options: 'i' };
 
       const [residentUsers, corporateUsers, agentUsers, facilityUsers] =
         await Promise.all([

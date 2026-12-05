@@ -17,7 +17,12 @@ import {
   LawmaAuthCompletePasswordResetDto,
   LawmaAuthLoginDto,
 } from './dto/auth.dto';
-import { comparePassword } from '@common/utils';
+import { comparePassword, createOneTimeCode } from '@common/utils';
+import {
+  PASSWORD_RESET_PURPOSE,
+  readPasswordResetPayload,
+  signPasswordResetToken,
+} from '@common/security';
 import { CacheKeys } from '@src/shared/constants';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
@@ -25,9 +30,6 @@ import { ResetPasswordDto } from '@src/agent/dto/agent.dto';
 import { UserRole } from '@models/types';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
-import { ConfigService } from '@nestjs/config';
-import { ConfigAttributes } from '@src/config';
-import { ApplicationEnvironment } from '@common/constants';
 import { Request as UserRequest } from 'express';
 import { AuditLogEvents, LogActionEvent } from '../audit-log/dto/event';
 import { LOGTYPE, UserType } from '@models/audit-log.model';
@@ -44,7 +46,6 @@ export class AuthService implements OnModuleInit {
     private administratorModel: Model<Administrator>,
     @Inject(CACHE_MANAGER) private cacheService: Cache,
     private jwtService: JwtService,
-    private readonly configService: ConfigService<ConfigAttributes>,
     private ee: EventEmitter2,
   ) {}
 
@@ -67,11 +68,6 @@ export class AuthService implements OnModuleInit {
     }
   }
 
-  get isProduction() {
-    const environment = this.configService.get('applicationEnvironment');
-    return environment === ApplicationEnvironment.Production;
-  }
-
   async login(body: LawmaAuthLoginDto) {
     const { email, password } = body;
     const administrator = await this.administratorModel.findOne({ email });
@@ -84,9 +80,7 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    const loginCode = !this.isProduction
-      ? '12345'
-      : Math.floor(10000 + Math.random() * 90000).toString();
+    const loginCode = createOneTimeCode();
     const loginCodeExpiry = 600000; // 10mins
 
     await this.cacheService.set(
@@ -148,6 +142,9 @@ export class AuthService implements OnModuleInit {
 
   async getAdminDetailsByToken(token: string) {
     const decoded = this.jwtService.verify(token);
+    if (decoded?.purpose === PASSWORD_RESET_PURPOSE) {
+      return null;
+    }
 
     const administrator = await this.administratorModel.findById(decoded.id);
     if (!administrator) {
@@ -163,9 +160,7 @@ export class AuthService implements OnModuleInit {
       throw new BadRequestException('Invalid email');
     }
 
-    const resetCode = !this.isProduction
-      ? '12345'
-      : Math.floor(10000 + Math.random() * 90000).toString();
+    const resetCode = createOneTimeCode();
     const resetCodeExpiry = 600000; // 10mins
 
     await this.cacheService.set(
@@ -186,7 +181,10 @@ export class AuthService implements OnModuleInit {
       throw new BadRequestException('Invalid or expired reset code');
     }
 
-    const token = this.jwtService.sign({
+    await this.cacheService.del(
+      CacheKeys.AdministratorResetPasswordCode(code),
+    );
+    const token = signPasswordResetToken(this.jwtService, {
       id: administrator._id,
       role: administrator.role,
     });
@@ -195,10 +193,12 @@ export class AuthService implements OnModuleInit {
   }
 
   async completeResetPassword(
-    body: LawmaAuthCompletePasswordResetDto & { adminId: string },
+    authorization: string,
+    body: LawmaAuthCompletePasswordResetDto,
   ) {
-    const administrator = await this.administratorModel.findById(body.adminId);
-    if (!administrator) {
+    const reset = readPasswordResetPayload(this.jwtService, authorization);
+    const administrator = await this.administratorModel.findById(reset.id);
+    if (!administrator || administrator.role !== reset.role) {
       throw new BadRequestException('Invalid or expired reset code');
     }
 

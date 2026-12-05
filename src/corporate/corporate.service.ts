@@ -12,10 +12,17 @@ import * as jwt from 'jsonwebtoken';
 import { Corporate, CorporateDocument } from '@models/users/corporate.model';
 import {
   comparePassword,
+  createOneTimeCode,
   formatCustomDate,
   formatTimestamp,
   generateOtpCode,
 } from '@common/utils';
+import {
+  assertResetRole,
+  assertSessionPayload,
+  readPasswordResetPayload,
+  signPasswordResetToken,
+} from '@common/security';
 import {
   MailNotificationEvents,
   SendEmailEvent,
@@ -154,7 +161,7 @@ export class CorporateService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const loginCode = Math.floor(10000 + Math.random() * 90000).toString();
+    const loginCode = createOneTimeCode();
     const loginCodeExpiry = new Date(Date.now() + 10 * 60 * 1000);
 
     business.loginCode = loginCode;
@@ -163,11 +170,7 @@ export class CorporateService {
     await this.cacheService.set(
       CacheKeys.CorporateLoginCode(String(loginCode)),
       String(business._id),
-    );
-
-    await this.cacheService.set(
-      CacheKeys.CorporateLoginCode(String(12345)),
-      String(business._id),
+      600000,
     );
     this.ee.emit(
       MailNotificationEvents.Account.VerificationOTP,
@@ -309,7 +312,6 @@ export class CorporateService {
       businessRegistrationNumber: userKyc?.businessRegistrationNumber || null,
       businessSector: userKyc?.businessSector || null,
       idDocument: userKyc?.idDocument || null,
-      NinNo: userKyc?.NinNo || null,
       hasCompletedKyc: userKyc?.hasCompletedKyc || false,
     };
     return {
@@ -322,13 +324,13 @@ export class CorporateService {
 
   async requestPasswordReset(body: CorporateForgotPasswordDto) {
     const { email } = body;
-    const resetCode = Math.floor(10000 + Math.random() * 90000).toString();
+    const resetCode = createOneTimeCode();
     const expiry = 600000;
 
     const business = await this.corporateModel.findOne({ email });
     if (business) {
       await this.cacheService.set(
-        CacheKeys.CorporateLoginCode(String(resetCode)),
+        CacheKeys.CorporateResetCode(String(resetCode)),
         String(business._id),
         expiry,
       );
@@ -351,7 +353,7 @@ export class CorporateService {
   async verifyPasswordResetCode(dto: CorporateVerifyResetCodeDto) {
     const { code } = dto;
     const businessId = await this.cacheService.get(
-      CacheKeys.CorporateLoginCode(code),
+      CacheKeys.CorporateResetCode(code),
     );
 
     const business = await this.corporateModel.findById(businessId);
@@ -359,33 +361,34 @@ export class CorporateService {
       throw new BadRequestException('Invalid Or Expired Reset Code');
     }
 
-    const secret = this.configService.get('jwt.secret', { infer: true });
-    const token = jwt.sign(
-      {
-        id: business._id,
-        role: UserRole.Corporate,
-        payerId: business.payerId,
-        email: business.email,
-      },
-      secret,
-      { expiresIn: '7d' },
-    );
+    await this.cacheService.del(CacheKeys.CorporateResetCode(code));
+    const token = signPasswordResetToken(this.jwtService, {
+      id: business._id,
+      role: UserRole.Corporate,
+    });
     return { token };
   }
-  async resetPassword(userId: string, body: ResetPasswordDto) {
+  async resetPassword(authorization: string, body: ResetPasswordDto) {
+    const reset = readPasswordResetPayload(this.jwtService, authorization);
+    assertResetRole(reset, UserRole.Corporate);
     if (body.password !== body.confirmPassword || body.password.length < 6)
       throw new BadRequestException('Passwords do not match or are too short');
 
-    await this.corporateModel.updateOne(
-      { _id: userId },
-      { $set: { password: body.password } },
-    );
+    const business = await this.corporateModel.findById(reset.id);
+    if (!business) {
+      throw new BadRequestException('Invalid or expired reset token');
+    }
+    business.password = body.password;
+    await business.save();
 
     return { message: 'Password reset successful' };
   }
 
   async logout(token: string) {
-    const tokenDetails = await this.jwtService.decode(token);
+    const tokenDetails = assertSessionPayload(
+      this.jwtService.verify(token),
+      UserRole.Corporate,
+    );
 
     const ttl = tokenDetails.exp - Math.floor(Date.now() / 1000);
 
@@ -549,10 +552,10 @@ export class CorporateService {
   }
 
   async getCorporateDetailsByToken(token: string): Promise<any> {
-    const tokenDetails = await this.jwtService.decode(token);
-    if (!tokenDetails) {
-      throw new UnauthorizedException('unable to unauthenticate');
-    }
+    const tokenDetails = assertSessionPayload(
+      this.jwtService.verify(token),
+      UserRole.Corporate,
+    );
     try {
       return await this.getProfile(tokenDetails.id);
     } catch (e) {

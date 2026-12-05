@@ -4,6 +4,7 @@ import {
   Get,
   Patch,
   Put,
+  Headers,
   Body,
   UploadedFile,
   UseInterceptors,
@@ -28,6 +29,7 @@ import {
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { SuccessResponse } from '@common/http';
 import { Public } from '@common/guards/public.guard';
+import { CredentialThrottle } from '@common/security';
 
 @ApiTags('Agents')
 @AgentAuth()
@@ -46,6 +48,7 @@ export class AgentController {
   }
 
   @Public()
+  @CredentialThrottle()
   @Post('login')
   async login(@Body() body: LoginAgentAccountDto) {
     await this.agentService.login(body);
@@ -53,6 +56,7 @@ export class AgentController {
   }
 
   @Public()
+  @CredentialThrottle()
   @Post('verify-login')
   async verifyLogin(@Body() body: VerifyAgentLogin) {
     const agent = await this.agentService.verifyLoginCode(body.code);
@@ -63,6 +67,7 @@ export class AgentController {
   }
 
   @Public()
+  @CredentialThrottle()
   @Post('password-reset/request')
   async requestPasswordReset(@Body() body: EmailDTO) {
     const response = await this.agentService.requestPasswordReset(body.email);
@@ -70,6 +75,7 @@ export class AgentController {
   }
 
   @Public()
+  @CredentialThrottle()
   @Post('password-reset/verify')
   async verifyReset(@Body() body: VerifyAgentLogin) {
     const response = await this.agentService.verifyPasswordResetCode(body.code);
@@ -79,16 +85,20 @@ export class AgentController {
     );
   }
 
+  @Public()
+  @CredentialThrottle()
   @Post('password-reset/complete')
   async resetPassword(
+    @Headers('authorization') authorization: string,
     @Body() body: ResetPasswordDto,
-    @AuthenticatedAgent() agent: AuthUser,
   ) {
-    const response = await this.agentService.completePasswordReset({
-      accountId: agent.id,
-      newPassword: body.password,
-      confirmPassword: body.confirmPassword,
-    });
+    const response = await this.agentService.completePasswordReset(
+      authorization,
+      {
+        newPassword: body.password,
+        confirmPassword: body.confirmPassword,
+      },
+    );
     return new SuccessResponse(
       'Password has been reset successfully',
       response,

@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Post, Put } from '@nestjs/common';
 import { FacilityManagerService } from './facility-manager.service';
 import { Public } from '@common/guards/public.guard';
+import { CredentialThrottle } from '@common/security';
 import {
   CreateManagerAccountDto,
   ForgetPasswordManagerAccountDto,
@@ -38,6 +39,7 @@ export class FacilityManagerController {
 
   @Post('login')
   @Public()
+  @CredentialThrottle()
   async loginFacilityManagerAccount(@Body() body: LoginManagerAccountDto) {
     const response = await this.facilityManagerService.login(body);
     return new SuccessResponse(
@@ -48,6 +50,7 @@ export class FacilityManagerController {
 
   @Post('login/verify')
   @Public()
+  @CredentialThrottle()
   async verifyFacilityManagerLogin(@Body() body: VerifyLogin) {
     const response = await this.facilityManagerService.verifyLoginCode(
       body.code,
@@ -57,6 +60,7 @@ export class FacilityManagerController {
 
   @Post('account/password/request')
   @Public()
+  @CredentialThrottle()
   async requestFacilityManagerPasswordReset(
     @Body() body: ForgetPasswordManagerAccountDto,
   ) {
@@ -68,6 +72,7 @@ export class FacilityManagerController {
 
   @Post('account/password/verify')
   @Public()
+  @CredentialThrottle()
   async verifyFacilityManagerPasswordReset(@Body() body: VerifyLogin) {
     const response = await this.facilityManagerService.verifyResetCode(
       body.code,
@@ -75,13 +80,15 @@ export class FacilityManagerController {
     return new SuccessResponse('Password reset code verified', response);
   }
 
+  @Public()
+  @CredentialThrottle()
   @Post('account/password/complete')
   async completeFacilityManagerPasswordReset(
-    @AuthenticatedFacilityManager() facilityManager: AuthUser,
+    @Headers('authorization') authorization: string,
     @Body() body: UpdatePasswordDto,
   ) {
     const response = await this.facilityManagerService.completePasswordReset(
-      facilityManager.id,
+      authorization,
       body,
     );
     return new SuccessResponse(response.message, null);

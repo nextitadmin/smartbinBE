@@ -23,7 +23,7 @@ import {
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import { CacheKeys } from '@src/shared/constants';
-import { generateRandomChars, getHashedPassword } from '@common/utils';
+import { createOneTimeCode, generateRandomChars, getHashedPassword } from '@common/utils';
 import { ConfigService } from '@nestjs/config';
 import { ConfigAttributes } from '@src/config';
 import { RbacService } from '@src/rbac/rbac.service';
@@ -113,7 +113,7 @@ export class PspService implements OnModuleInit {
       status: 'active',
       role: 'administrator',
     });
-    const resetCode = Math.floor(10000 + Math.random() * 90000).toString();
+    const resetCode = createOneTimeCode();
     await this.cacheService.set(
       CacheKeys.PspResetPasswordCode(String(resetCode)),
       String(pspData._id),

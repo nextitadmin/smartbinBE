@@ -19,6 +19,7 @@ import {
   CreateAutoReportDto,
 } from './dtos/report.dto';
 import { SuccessResponse } from '@common/http';
+import { escapeRegex } from '@common/utils';
 import { AuthUser, PspUser } from '@common/types';
 import { AdminUser } from '@common/types';
 import {
@@ -377,7 +378,7 @@ export class ReportService {
     }
 
     if (filters.search) {
-      query.reportName = { $regex: filters.search, $options: 'i' };
+      query.reportName = { $regex: escapeRegex(filters.search), $options: 'i' };
     }
 
     const reports = await this.reportModel
@@ -1193,7 +1194,7 @@ export class ReportService {
     }
 
     if (filters.search) {
-      query.reportName = { $regex: filters.search, $options: 'i' };
+      query.reportName = { $regex: escapeRegex(filters.search), $options: 'i' };
     }
 
     const [reports, totalReports] = await Promise.all([
@@ -1248,7 +1249,7 @@ export class ReportService {
     }
 
     if (filters.search) {
-      query.reportName = { $regex: filters.search, $options: 'i' };
+      query.reportName = { $regex: escapeRegex(filters.search), $options: 'i' };
     }
 
     const [reports, totalReports] = await Promise.all([
@@ -1300,7 +1301,7 @@ export class ReportService {
     }
 
     if (filters.search) {
-      query.reportName = { $regex: filters.search, $options: 'i' };
+      query.reportName = { $regex: escapeRegex(filters.search), $options: 'i' };
     }
 
     const [reports, totalReports] = await Promise.all([
@@ -1353,7 +1354,7 @@ export class ReportService {
     }
 
     if (filters.search) {
-      query.reportName = { $regex: filters.search, $options: 'i' };
+      query.reportName = { $regex: escapeRegex(filters.search), $options: 'i' };
     }
 
     const [reports, totalReports] = await Promise.all([

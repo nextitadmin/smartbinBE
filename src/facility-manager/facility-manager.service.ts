@@ -31,7 +31,13 @@ import { UserRole } from '@models/types';
 import { defaultAgentFields } from '@models/users/agent.model';
 import { ConfigAttributes } from '@src/config';
 import { ConfigService } from '@nestjs/config';
-import { comparePassword } from '@common/utils';
+import { comparePassword, createOneTimeCode } from '@common/utils';
+import {
+  assertResetRole,
+  assertSessionPayload,
+  readPasswordResetPayload,
+  signPasswordResetToken,
+} from '@common/security';
 import { JwtService } from '@nestjs/jwt';
 import { UserKyc } from '@models/user-kyc.model';
 import { error } from 'console';
@@ -126,17 +132,11 @@ export class FacilityManagerService {
 
     if (!valid) throw new UnauthorizedException('Invalid credentials');
 
-    const code = Math.floor(10000 + Math.random() * 90000).toString();
+    const code = createOneTimeCode();
     const expires = 600000; // 10mins
 
     await this.cacheService.set(
       CacheKeys.FacilityManagerLoginCode(String(code)),
-      String(manager._id),
-      expires,
-    );
-
-    await this.cacheService.set(
-      CacheKeys.FacilityManagerLoginCode(String(12345)),
       String(manager._id),
       expires,
     );
@@ -259,13 +259,13 @@ export class FacilityManagerService {
   }
 
   async requestPasswordReset(email: string) {
-    const resetCode = Math.floor(10000 + Math.random() * 90000).toString();
+    const resetCode = createOneTimeCode();
     const expiry = 600000;
 
     const manager = await this.facilityModel.findOne({ email });
     if (manager) {
       await this.cacheService.set(
-        CacheKeys.FacilityManagerLoginCode(String(resetCode)),
+        CacheKeys.FacilityManagerResetCode(String(resetCode)),
         String(manager._id),
         expiry,
       );
@@ -290,57 +290,58 @@ export class FacilityManagerService {
 
   async verifyResetCode(code: string) {
     const managerId = await this.cacheService.get(
-      CacheKeys.FacilityManagerLoginCode(code),
+      CacheKeys.FacilityManagerResetCode(code),
     );
     const manager = await this.facilityModel.findById(managerId);
     if (!manager) {
       throw new BadRequestException('Invalid or expired reset code');
     }
 
-    const secret = this.configService.get('jwt.secret', { infer: true });
-    const token = jwt.sign(
-      {
-        id: manager._id,
-        role: UserRole.Facility,
-        payerId: manager.payerId,
-        email: manager.email,
-      },
-      secret,
-      { expiresIn: '7d' },
-    );
+    await this.cacheService.del(CacheKeys.FacilityManagerResetCode(code));
+    const token = signPasswordResetToken(this.jwtService, {
+      id: manager._id,
+      role: UserRole.Facility,
+    });
 
     return { token };
   }
 
   async completePasswordReset(
-    userId: string,
+    authorization: string,
     param: { newPassword: string; confirmPassword: string },
   ) {
+    const reset = readPasswordResetPayload(this.jwtService, authorization);
+    assertResetRole(reset, UserRole.Facility);
     if (
       param.newPassword !== param.confirmPassword ||
       param.newPassword.length < 6
     )
       throw new BadRequestException('Passwords do not match or are too short');
 
-    await this.facilityModel.updateOne(
-      { _id: userId },
-      { $set: { password: param.newPassword } },
-    );
+    const manager = await this.facilityModel.findById(reset.id);
+    if (!manager) {
+      throw new BadRequestException('Invalid or expired reset token');
+    }
+    manager.password = param.newPassword;
+    await manager.save();
 
     return { message: 'Password reset successful' };
   }
 
   public async getFacilityManagerDetailsByToken(token: string) {
-    const tokenDetails = await this.jwtService.decode(token);
-    if (!tokenDetails) {
-      throw new UnauthorizedException('unable to unauthenticate');
-    }
+    const tokenDetails = assertSessionPayload(
+      this.jwtService.verify(token),
+      UserRole.Facility,
+    );
 
     return this.getProfile(tokenDetails.id);
   }
 
   async logout(token: string) {
-    const tokenDetails = await this.jwtService.decode(token);
+    const tokenDetails = assertSessionPayload(
+      this.jwtService.verify(token),
+      UserRole.Facility,
+    );
 
     const ttl = tokenDetails.exp - Math.floor(Date.now() / 1000);
 

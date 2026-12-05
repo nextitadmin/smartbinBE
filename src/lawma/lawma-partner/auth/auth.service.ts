@@ -15,14 +15,12 @@ import { CacheKeys } from '@src/shared/constants';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import { LawmaPartnerLoginDto } from './dto/auth.dto';
-import { comparePassword } from '@common/utils';
+import { comparePassword, createOneTimeCode } from '@common/utils';
+import { PASSWORD_RESET_PURPOSE } from '@common/security';
 import {
   MailNotificationEvents,
   SendEmailEvent,
 } from '@src/notification/dto/event';
-import { ConfigService } from '@nestjs/config';
-import { ConfigAttributes } from '@src/config';
-import { ApplicationEnvironment } from '@common/constants';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
 
@@ -33,16 +31,10 @@ export class LawmaPartnerAuthService {
     @Inject(CACHE_MANAGER) private readonly cacheService: Cache,
     @InjectModel(Administrator.name)
     private readonly administratorModel: Model<Administrator>,
-    private readonly configService: ConfigService<ConfigAttributes>,
     private readonly jwtService: JwtService,
     private readonly ee: EventEmitter2,
   ) {
     this.createDefaultCredential();
-  }
-
-  get isProduction() {
-    const environment = this.configService.get('applicationEnvironment');
-    return environment === ApplicationEnvironment.Production;
   }
 
   async login(body: LawmaPartnerLoginDto) {
@@ -57,9 +49,7 @@ export class LawmaPartnerAuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    const loginCode = !this.isProduction
-      ? '12345'
-      : Math.floor(10000 + Math.random() * 90000).toString();
+    const loginCode = createOneTimeCode();
     const loginCodeExpiry = 600000; // 10mins
 
     await this.cacheService.set(
@@ -109,6 +99,13 @@ export class LawmaPartnerAuthService {
 
   async getAdminDetailsByToken(token: string) {
     const decoded = this.jwtService.verify(token);
+    if (
+      !decoded ||
+      decoded.purpose === PASSWORD_RESET_PURPOSE ||
+      decoded.role !== AdministratorRole.SmartBinPartner
+    ) {
+      return null;
+    }
     return this.administratorModel.findById(decoded.id).lean();
   }
 

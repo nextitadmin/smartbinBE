@@ -69,7 +69,15 @@ export const getCustomerToken = (
 };
 
 export const generateOtpCode = () => {
-  return Math.floor(100000 + Math.random() * 900000);
+  return crypto.randomInt(100000, 1000000);
+};
+
+export const createOneTimeCode = () => {
+  return crypto.randomInt(10000, 100000).toString();
+};
+
+export const escapeRegex = (value: string) => {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 };
 
 export const compileTemplateWithData = (templateName: string, data: any) => {
