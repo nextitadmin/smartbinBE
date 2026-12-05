@@ -17,7 +17,7 @@ import { SmartBin } from '@models/smart-bin.model';
 import { UserRole } from '@models/types';
 import { Payer } from '@models/users/payer.model';
 import { Paging } from '@common/http';
-import { generateRandomChars } from '@common/utils';
+import { escapeRegex, generateRandomChars } from '@common/utils';
 
 import {
   ServiceType,
@@ -241,9 +241,9 @@ export class PickupService {
 
     if (filters?.search) {
       query.$or = [
-        { address: { $regex: filters.search, $options: 'i' } },
-        { representative: { $regex: filters.search, $options: 'i' } },
-        { phoneNumber: { $regex: filters.search, $options: 'i' } },
+        { address: { $regex: escapeRegex(filters.search), $options: 'i' } },
+        { representative: { $regex: escapeRegex(filters.search), $options: 'i' } },
+        { phoneNumber: { $regex: escapeRegex(filters.search), $options: 'i' } },
       ];
     }
 
@@ -310,10 +310,10 @@ export class PickupService {
 
     if (search) {
       query.$or = [
-        { address: { $regex: search, $options: 'i' } },
-        { customerName: { $regex: search, $options: 'i' } },
-        { representative: { $regex: search, $options: 'i' } },
-        { phoneNumber: { $regex: search, $options: 'i' } },
+        { address: { $regex: escapeRegex(search), $options: 'i' } },
+        { customerName: { $regex: escapeRegex(search), $options: 'i' } },
+        { representative: { $regex: escapeRegex(search), $options: 'i' } },
+        { phoneNumber: { $regex: escapeRegex(search), $options: 'i' } },
       ];
     }
 
@@ -420,10 +420,10 @@ export class PickupService {
 
     if (search) {
       query.$or = [
-        { address: { $regex: search, $options: 'i' } },
-        { customerName: { $regex: search, $options: 'i' } },
-        { representative: { $regex: search, $options: 'i' } },
-        { phoneNumber: { $regex: search, $options: 'i' } },
+        { address: { $regex: escapeRegex(search), $options: 'i' } },
+        { customerName: { $regex: escapeRegex(search), $options: 'i' } },
+        { representative: { $regex: escapeRegex(search), $options: 'i' } },
+        { phoneNumber: { $regex: escapeRegex(search), $options: 'i' } },
       ];
     }
 
@@ -486,9 +486,9 @@ export class PickupService {
 
     if (search) {
       query.$or = [
-        { address: { $regex: search, $options: 'i' } },
-        { representative: { $regex: search, $options: 'i' } },
-        { phoneNumber: { $regex: search, $options: 'i' } },
+        { address: { $regex: escapeRegex(search), $options: 'i' } },
+        { representative: { $regex: escapeRegex(search), $options: 'i' } },
+        { phoneNumber: { $regex: escapeRegex(search), $options: 'i' } },
       ];
     }
 
@@ -584,10 +584,10 @@ export class PickupService {
 
     if (search) {
       query.$or = [
-        { address: { $regex: search, $options: 'i' } },
-        { customerName: { $regex: search, $options: 'i' } },
-        { representative: { $regex: search, $options: 'i' } },
-        { phoneNumber: { $regex: search, $options: 'i' } },
+        { address: { $regex: escapeRegex(search), $options: 'i' } },
+        { customerName: { $regex: escapeRegex(search), $options: 'i' } },
+        { representative: { $regex: escapeRegex(search), $options: 'i' } },
+        { phoneNumber: { $regex: escapeRegex(search), $options: 'i' } },
       ];
     }
 
@@ -781,7 +781,7 @@ export class PickupService {
         $match: {
           $or: [
             { 'lga._id': new Types.ObjectId(lga) },
-            { 'lga.name': { $regex: lga, $options: 'i' } },
+            { 'lga.name': { $regex: escapeRegex(lga), $options: 'i' } },
           ],
         },
       });
@@ -792,9 +792,9 @@ export class PickupService {
       pipeline.push({
         $match: {
           $or: [
-            { 'psp.company_name': { $regex: search, $options: 'i' } },
-            { 'psp.administrator_name': { $regex: search, $options: 'i' } },
-            { 'lga.name': { $regex: search, $options: 'i' } },
+            { 'psp.company_name': { $regex: escapeRegex(search), $options: 'i' } },
+            { 'psp.administrator_name': { $regex: escapeRegex(search), $options: 'i' } },
+            { 'lga.name': { $regex: escapeRegex(search), $options: 'i' } },
           ],
         },
       });

@@ -6,8 +6,13 @@ import {
 import { LawmaPartnerAuthService } from './auth.service';
 import { SuccessResponse } from '@common/http';
 import { SmartbinPartnerUser } from '@common/types';
-import { AuthenticatedSmartbinPartner } from '@common/decorators/auth.decorator';
+import {
+  AuthenticatedSmartbinPartner,
+  SmartbinPartnerAuth,
+} from '@common/decorators/auth.decorator';
 import { ApiTags } from '@nestjs/swagger';
+import { Public } from '@common/guards/public.guard';
+import { CredentialThrottle } from '@common/security';
 
 @ApiTags('Lawma Partner Auth')
 @Controller({
@@ -19,12 +24,16 @@ export class LawmaPartnerAuthController {
     private readonly lawmaPartnerAuthService: LawmaPartnerAuthService,
   ) {}
 
+  @Public()
+  @CredentialThrottle()
   @Post('login')
   async login(@Body() body: LawmaPartnerLoginDto) {
     const response = await this.lawmaPartnerAuthService.login(body);
     return new SuccessResponse('Login successful', response);
   }
 
+  @Public()
+  @CredentialThrottle()
   @Post('verify-login')
   async verifyLogin(@Body() body: LawmaPartnerVerifyLoginDto) {
     const response = await this.lawmaPartnerAuthService.verifyLoginCode(
@@ -33,6 +42,7 @@ export class LawmaPartnerAuthController {
     return new SuccessResponse('Login verified', response);
   }
 
+  @SmartbinPartnerAuth()
   @Get('me')
   async getMe(
     @AuthenticatedSmartbinPartner() smartbinPartner: SmartbinPartnerUser,

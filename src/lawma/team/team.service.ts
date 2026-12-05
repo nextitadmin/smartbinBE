@@ -22,7 +22,7 @@ import {
   UpdateLawmaTeamStatusDto,
   UpdateTeamMemberDetailsDto,
 } from './dto/team.dto';
-import { getHashedPassword } from '@common/utils';
+import { createOneTimeCode, getHashedPassword } from '@common/utils';
 import { Paging } from '@common/http';
 
 @Injectable()
@@ -75,7 +75,7 @@ export class TeamService {
     });
 
     // Same 5-digit code and email as the user reset flow. The admin FE reads it on /resetpassword.
-    const resetCode = Math.floor(10000 + Math.random() * 90000).toString();
+    const resetCode = createOneTimeCode();
     await this.cacheService.set(
       CacheKeys.AdministratorResetPasswordCode(resetCode),
       String(newTeamMember._id),

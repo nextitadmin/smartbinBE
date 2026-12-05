@@ -30,8 +30,11 @@ async function bootstrap() {
 
   app.useLogger(app.get(Logger));
 
+  const frontendUrl = config.get('frontendUrl', { infer: true });
+  const adminFrontendUrl = config.get('adminFrontendUrl', { infer: true });
   app.enableCors({
-    origin: '*',
+    origin: [frontendUrl, adminFrontendUrl].filter(Boolean),
+    credentials: true,
   });
   app.use(
     helmet({
@@ -48,12 +51,7 @@ async function bootstrap() {
           ],
           fontSrc: [`'self'`, 'fonts.gstatic.com', 'data:'],
           imgSrc: [`'self'`, 'data:', 'cdn.jsdelivr.net'],
-          scriptSrc: [
-            `'self'`,
-            `https: 'unsafe-inline'`,
-            `cdn.jsdelivr.net`,
-            `'unsafe-eval'`,
-          ],
+          scriptSrc: [`'self'`, 'cdn.jsdelivr.net', 'unpkg.com'],
         },
       },
     }),
@@ -61,7 +59,7 @@ async function bootstrap() {
 
   app.use(
     session({
-      secret: config.get('SESSION_SECRET') || 'default_session_secret',
+      secret: config.get('SESSION_SECRET', { infer: true }),
       resave: false,
       saveUninitialized: false,
       cookie: {

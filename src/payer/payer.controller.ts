@@ -3,8 +3,10 @@ import { PayerService } from './payer.service';
 import { CreatePayerDto } from './dto/payer.dto';
 import { SuccessResponse } from '@common/http';
 import { ApiTags } from '@nestjs/swagger';
+import { Public } from '@common/guards/public.guard';
 
 @ApiTags('Payer')
+@Public()
 @Controller({
   path: 'payer',
   version: '1',

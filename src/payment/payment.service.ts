@@ -19,6 +19,7 @@ import {
   extractPaymentReference,
   isFailedPaymentStatus,
 } from './mda-checkout';
+import { secretsMatch } from '@common/security';
 
 @Injectable()
 export class PaymentService {
@@ -43,6 +44,11 @@ export class PaymentService {
       throw new BadRequestException('Invalid payment!');
     }
 
+    if (!secretsMatch(paymentProvider, paymentProviderKey)) {
+      this.logger.error({ message: 'Invalid payment provider' });
+      throw new BadRequestException('Invalid payment!');
+    }
+
     const [provider] = paymentProviderKey.split(':');
     if (provider === 'PAY4IT') {
       const providerReference = extractPaymentReference(notification);
@@ -63,9 +69,6 @@ export class PaymentService {
       if (!transaction) {
         throw new NotFoundException('Transaction not found');
       }
-
-      const notificationRequestItem =
-        notification.notificationItems?.[0]?.notificationRequestItem;
 
       // MDA collections are confirmed on the bill reference. The Seerbit
       // query only applies to payments that were not raised as MDA bills.
@@ -91,15 +94,15 @@ export class PaymentService {
 
       return await this.queueTransactionCompleted(
         transaction.transactionReference,
-        notificationRequestItem ?? notification,
+        this.paymentEvidence(notification),
       );
     }
 
-    this.logger.error({ message: 'Invalid payment provider', paymentProvider });
+    this.logger.error({ message: 'Invalid payment provider' });
     throw new BadRequestException('Invalid payment!');
   }
 
-  async tsq(reference: string) {
+  async tsq(reference: string, userId: string) {
     const tx = await this.transactionModel
       .findOne({
         $or: [
@@ -107,13 +110,31 @@ export class PaymentService {
           { billReference: reference },
         ],
       })
-      .select('status transactionReference billReference paymentUrl')
+      .select('status transactionReference billReference userId')
       .lean();
-    if (!tx) {
+    if (!tx || String(tx.userId) !== String(userId)) {
       throw new NotFoundException('Transaction not found');
     }
 
-    return tx;
+    return {
+      status: tx.status,
+      transactionReference: tx.transactionReference,
+      billReference: tx.billReference,
+    };
+  }
+
+  private paymentEvidence(notification: Record<string, any>) {
+    const item = notification?.notificationItems?.[0]?.notificationRequestItem;
+    const data = item?.data ?? notification?.data ?? {};
+    return {
+      reference: extractPaymentReference(notification),
+      status:
+        data?.status ??
+        notification?.status ??
+        notification?.paymentStatus ??
+        null,
+      amount: data?.amount?.value ?? data?.amount ?? notification?.amount ?? null,
+    };
   }
 
   async queueTransactionCompleted(reference: string, gatewayResponse: any) {

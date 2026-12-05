@@ -6,7 +6,7 @@ import {
 import { PSP, PspDocument } from '@models/psp.model';
 import { Model } from 'mongoose';
 import { PSPUsers, PspUsersDocument } from '@models/psp-users.model';
-import { generateRandomChars } from '@common/utils';
+import { createOneTimeCode, generateRandomChars } from '@common/utils';
 import { CacheKeys } from '@src/shared/constants';
 import { ConflictException, Inject } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -46,7 +46,7 @@ export class PspTeamManagement {
       .findById(pspUser.id)
       .select('psp_id psp_details');
 
-    const resetCode = Math.floor(10000 + Math.random() * 90000).toString();
+    const resetCode = createOneTimeCode();
 
     const createdPspUser = await this.pspUser.create({
       ...body,

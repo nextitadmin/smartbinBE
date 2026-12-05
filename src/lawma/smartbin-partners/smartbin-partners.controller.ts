@@ -26,7 +26,7 @@ import { SmartbinStatus } from '@models/smart-bin.model';
   path: 'lawma/smartbin-partners',
   version: '1',
 })
-// @AdminAuth()
+@AdminAuth()
 export class SmartbinPartnersController {
   constructor(
     private readonly smartbinPartnersService: LawmaSmartbinPartnersService,

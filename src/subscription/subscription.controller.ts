@@ -5,6 +5,7 @@ import { SuccessResponse } from '@common/http';
 import { Auth, AuthenticatedUser } from '@common/decorators/auth.decorator';
 import { AuthUser } from '@common/types';
 import { SubscribePlanDTO } from './dto/subscription.dto';
+import { Public } from '@common/guards/public.guard';
 
 @ApiTags('Subscription')
 @Controller({
@@ -14,6 +15,7 @@ import { SubscribePlanDTO } from './dto/subscription.dto';
 export class SubscriptionController {
   constructor(private readonly subscriptionService: SubscriptionService) {}
 
+  @Public()
   @Get('plans')
   async getPlans() {
     const plans = await this.subscriptionService.getPlans();
@@ -23,6 +25,7 @@ export class SubscriptionController {
     );
   }
 
+  @Auth()
   @Get('status')
   async getStatus(@AuthenticatedUser() user: AuthUser) {
     const subscriptionStatus = await this.subscriptionService.getStatus(user);

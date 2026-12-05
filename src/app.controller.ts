@@ -2,8 +2,10 @@ import { SuccessResponse } from '@common/http';
 import { Controller, Get, Param } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { AppService } from './app.service';
+import { Public } from '@common/guards/public.guard';
 
 @ApiTags('App')
+@Public()
 @Controller({
   path: '',
   version: '1',

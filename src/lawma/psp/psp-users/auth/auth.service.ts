@@ -1,4 +1,12 @@
-import { comparePassword } from '@common/utils';
+import { comparePassword, createOneTimeCode } from '@common/utils';
+import {
+  PASSWORD_RESET_PURPOSE,
+  PSP_RESET_ROLE,
+  assertResetRole,
+  assertSessionPayload,
+  readPasswordResetPayload,
+  signPasswordResetToken,
+} from '@common/security';
 import { PSP } from '@models/psp.model';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
@@ -26,7 +34,6 @@ import {
   MailNotificationEvents,
   SendEmailEvent,
 } from '@src/notification/dto/event';
-import { ApplicationEnvironment } from '@common/constants';
 import { PSPUsers } from '@models/psp-users.model';
 import { Request as UserRequest } from 'express';
 import { AuditLogEvents, LogActionEvent } from '@src/lawma/audit-log/dto/event';
@@ -41,11 +48,6 @@ export class PspAuthService {
     private readonly jwtService: JwtService,
     private ee: EventEmitter2,
   ) {}
-
-  get isProduction() {
-    const environment = this.configService.get('applicationEnvironment');
-    return environment === ApplicationEnvironment.Production;
-  }
 
   async login(body: PspLoginDto) {
     const { email, password } = body;
@@ -67,9 +69,7 @@ export class PspAuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const loginCode = !this.isProduction
-      ? '12345'
-      : Math.floor(10000 + Math.random() * 90000).toString();
+    const loginCode = createOneTimeCode();
 
     const cached = await this.cacheService.set(
       CacheKeys.PspLoginCode(String(loginCode)),
@@ -150,7 +150,7 @@ export class PspAuthService {
 
   async requestPasswordReset(body: PspForgotPasswordDto) {
     const { email } = body;
-    const resetCode = Math.floor(10000 + Math.random() * 90000).toString();
+    const resetCode = createOneTimeCode();
     const expiry = 600000;
 
     const psp = await this.pspUserModel.findOne({ email: email });
@@ -191,33 +191,36 @@ export class PspAuthService {
       throw new BadRequestException('Invalid or expired reset code');
     }
 
-    const secret = this.configService.get('jwt.secret', { infer: true });
-    const token = jwt.sign(
-      {
-        id: psp._id,
-        email: psp.email,
-      },
-      secret,
-      { expiresIn: '7d' },
-    );
+    await this.cacheService.del(CacheKeys.PspResetPasswordCode(String(code)));
+    const token = signPasswordResetToken(this.jwtService, {
+      id: psp._id,
+      role: PSP_RESET_ROLE,
+    });
 
     return { token };
   }
 
-  async resetPassword(pspId: string, body: PspResetPasswordDto) {
+  async resetPassword(authorization: string, body: PspResetPasswordDto) {
+    const reset = readPasswordResetPayload(this.jwtService, authorization);
+    assertResetRole(reset, PSP_RESET_ROLE);
     if (body.password !== body.confirmPassword || body.password.length < 6)
       throw new BadRequestException('Passwords do not match or are too short');
 
-    await this.pspUserModel.updateOne(
-      { _id: pspId },
-      { $set: { password: body.password } },
-    );
+    const psp = await this.pspUserModel.findById(reset.id);
+    if (!psp) {
+      throw new BadRequestException('Invalid or expired reset token');
+    }
+    psp.password = body.password;
+    await psp.save();
 
     return { message: 'Password reset successful' };
   }
 
   async getAdminDetailsByToken(token: string) {
     const decoded = this.jwtService.verify(token);
+    if (!decoded || decoded.purpose === PASSWORD_RESET_PURPOSE || decoded.role) {
+      return null;
+    }
 
     const pspUser = await this.pspUserModel.findById(decoded.id);
     if (!pspUser) {
@@ -228,7 +231,7 @@ export class PspAuthService {
   }
 
   async logout(token: string) {
-    const tokenDetails = await this.jwtService.decode(token);
+    const tokenDetails = assertSessionPayload(this.jwtService.verify(token));
 
     const ttl = tokenDetails.exp - Math.floor(Date.now() / 1000);
 

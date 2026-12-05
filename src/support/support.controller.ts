@@ -5,12 +5,16 @@ import {
     UploadedFile,
     UseInterceptors,
     HttpCode,
+    ParseFilePipeBuilder,
+    HttpStatus,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { SupportService } from './support.service';
 import { CreateSupportRequestDto } from './dtos/support-request.dto';
 import { ApiBody, ApiConsumes, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SuccessResponse } from '@common/http';
+import { Public } from '@common/guards/public.guard';
+import { CredentialThrottle } from '@common/security';
 
 
 @ApiTags('Support')
@@ -21,6 +25,8 @@ import { SuccessResponse } from '@common/http';
 export class SupportController {
     constructor(private readonly supportService: SupportService) { }
 
+    @Public()
+    @CredentialThrottle()
     @Post('contact')
     @UseInterceptors(FileInterceptor('file'))
     @ApiConsumes('multipart/form-data')
@@ -44,7 +50,16 @@ export class SupportController {
     @HttpCode(200)
     async sendSupportMail(
         @Body() dto: CreateSupportRequestDto,
-        @UploadedFile() file?: Express.Multer.File,
+        @UploadedFile(
+            new ParseFilePipeBuilder()
+                .addFileTypeValidator({ fileType: /(jpeg|jpg|png|pdf)$/i })
+                .addMaxSizeValidator({ maxSize: 3 * 1024 * 1024 })
+                .build({
+                    fileIsRequired: false,
+                    errorHttpStatusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+                }),
+        )
+        file?: Express.Multer.File,
     ) {
         const response = await this.supportService.sendMailToSupport(dto, file);
         return new SuccessResponse(response.message, null);

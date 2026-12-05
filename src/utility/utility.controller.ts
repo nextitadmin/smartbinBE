@@ -2,8 +2,10 @@ import { Controller, Get } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { SuccessResponse } from '@common/http';
 import { UtilityService } from './utility.service';
+import { Public } from '@common/guards/public.guard';
 
 @ApiTags('Utilities')
+@Public()
 @Controller({
   path: 'utility',
   version: '1',

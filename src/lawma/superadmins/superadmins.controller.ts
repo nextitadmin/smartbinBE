@@ -4,13 +4,14 @@ import { AdminUser } from '@common/types';
 import { GetPickupsForPspDto } from '@src/waste-management/pickup/dto/pickup.dto';
 import { RevenueOverviewDto, DashboardFiltersDto, LawmaAdminDashboardFiltersDto, PaymentDetailsFiltersDto } from '@src/super-admin/dto';
 import { SuperAdminService } from '@src/super-admin/super-admin.service';
+import { AdminAuth } from '@common/decorators/auth.decorator';
 
 @ApiTags('Admin/Superadmins')
 @Controller({
   path: 'lawma/superadmins',
   version: '1',
 })
-// @AdminAuth()
+@AdminAuth()
 export class SuperadminsController {
   constructor(private readonly superAdminService: SuperAdminService) { }
 

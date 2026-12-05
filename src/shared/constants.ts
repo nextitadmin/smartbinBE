@@ -1,8 +1,12 @@
 export const CacheKeys = {
   AgentLoginCode: (code: string) => `SMTBIN_AG_${code}`,
+  AgentResetCode: (code: string) => `SMTBIN_AG_RESET_${code}`,
   ResidentLoginCode: (code: string) => `SMTBIN_RS_${code}`,
+  ResidentResetCode: (code: string) => `SMTBIN_RS_RESET_${code}`,
   FacilityManagerLoginCode: (code: string) => `SMTBIN_FM_${code}`,
+  FacilityManagerResetCode: (code: string) => `SMTBIN_FM_RESET_${code}`,
   CorporateLoginCode: (code: string) => `SMTBIN_CM_${code}`,
+  CorporateResetCode: (code: string) => `SMTBIN_CM_RESET_${code}`,
 
   // Administrator
   AdministratorLoginCode: (code: string) => `SMTBIN_AD_${code}`,

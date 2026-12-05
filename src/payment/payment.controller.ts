@@ -1,8 +1,11 @@
-import { Body, Controller, Get, Param, Post, Request } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { PaymentService } from './payment.service';
-import { ApiBody, ApiTags } from '@nestjs/swagger';
+import { ApiTags } from '@nestjs/swagger';
 import { SuccessResponse } from '@common/http';
-import { PaymentNotificationDTO } from './dto/payment.dto';
+import { Public } from '@common/guards/public.guard';
+import { Auth, AuthenticatedUser } from '@common/decorators/auth.decorator';
+import { AuthUser } from '@common/types';
+import { SkipThrottle } from '@nestjs/throttler';
 
 @ApiTags('Payments')
 @Controller({
@@ -12,6 +15,8 @@ import { PaymentNotificationDTO } from './dto/payment.dto';
 export class PaymentController {
   constructor(private readonly paymentService: PaymentService) {}
 
+  @Public()
+  @SkipThrottle()
   @Post('notification/:paymentProviderKey')
   async handlePaymentNotification(
     @Body() body: Record<string, any>,
@@ -27,9 +32,13 @@ export class PaymentController {
     );
   }
 
+  @Auth()
   @Get('verify/:reference')
-  async verifyPayment(@Param('reference') reference: string) {
-    const response = await this.paymentService.tsq(reference);
+  async verifyPayment(
+    @Param('reference') reference: string,
+    @AuthenticatedUser() user: AuthUser,
+  ) {
+    const response = await this.paymentService.tsq(reference, user.id);
     return new SuccessResponse('Payment verified successfully', response);
   }
 }

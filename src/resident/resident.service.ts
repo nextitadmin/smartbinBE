@@ -39,10 +39,17 @@ import { Bill } from '@models/bill.model';
 import { Wallet } from '@models/wallet.model';
 import {
   comparePassword,
+  createOneTimeCode,
   formatCustomDate,
   formatCustomTime,
   formatTimestamp,
 } from '@common/utils';
+import {
+  assertResetRole,
+  assertSessionPayload,
+  readPasswordResetPayload,
+  signPasswordResetToken,
+} from '@common/security';
 import { UserKyc } from '@models/user-kyc.model';
 import { Pickup } from '@models/pickup';
 import { AuthUser } from '@common/types';
@@ -152,7 +159,7 @@ export class ResidentService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const loginCode = Math.floor(10000 + Math.random() * 90000).toString();
+    const loginCode = createOneTimeCode();
     const loginCodeExpiry = new Date(Date.now() + 10 * 60 * 1000);
 
     resident.loginCode = loginCode;
@@ -163,11 +170,7 @@ export class ResidentService {
     await this.cacheService.set(
       CacheKeys.ResidentLoginCode(String(loginCode)),
       String(resident._id),
-    );
-
-    await this.cacheService.set(
-      CacheKeys.ResidentLoginCode(String(12345)),
-      String(resident._id),
+      600000,
     );
 
     this.ee.emit(
@@ -289,7 +292,6 @@ export class ResidentService {
       // localGovermentArea: userKyc?.localGovernment || null,
       buildingType: userKyc?.buildingType || null,
       idDocument: userKyc?.idDocument || null,
-      NinNo: userKyc?.NinNo || null,
       hasCompletedKyc: userKyc?.hasCompletedKyc || false,
     };
     return {
@@ -303,14 +305,13 @@ export class ResidentService {
 
   async requestPasswordReset(body: ResidentForgotPasswordDto) {
     const { email } = body;
-    const resetCode = Math.floor(10000 + Math.random() * 90000).toString();
-    const resetTokenExpiry = new Date(Date.now() + 20 * 60 * 1000);
+    const resetCode = createOneTimeCode();
     const expiry = 600000;
 
     const resident = await this.residentModel.findOne({ email });
     if (resident) {
       await this.cacheService.set(
-        CacheKeys.ResidentLoginCode(String(resetCode)),
+        CacheKeys.ResidentResetCode(String(resetCode)),
         String(resident._id),
         expiry,
       );
@@ -337,7 +338,7 @@ export class ResidentService {
   async verifyPasswordResetCode(body: ResidentVerifyResetCodeDto) {
     const { code } = body;
     const residentId = await this.cacheService.get(
-      CacheKeys.ResidentLoginCode(code),
+      CacheKeys.ResidentResetCode(code),
     );
     const resident = await this.residentModel.findById(residentId);
 
@@ -345,35 +346,36 @@ export class ResidentService {
       throw new BadRequestException('Invalid or expired reset code');
     }
 
-    const secret = this.configService.get('jwt.secret', { infer: true });
-    const token = jwt.sign(
-      {
-        id: resident._id,
-        role: UserRole.Resident,
-        payerId: resident.payerId,
-        email: resident.email,
-      },
-      secret,
-      { expiresIn: '7d' },
-    );
+    await this.cacheService.del(CacheKeys.ResidentResetCode(code));
+    const token = signPasswordResetToken(this.jwtService, {
+      id: resident._id,
+      role: UserRole.Resident,
+    });
 
     return { token };
   }
 
-  async resetPassword(userId: string, body: ResetPasswordDto) {
+  async resetPassword(authorization: string, body: ResetPasswordDto) {
+    const reset = readPasswordResetPayload(this.jwtService, authorization);
+    assertResetRole(reset, UserRole.Resident);
     if (body.password !== body.confirmPassword || body.password.length < 6)
       throw new BadRequestException('Passwords do not match or are too short');
 
-    await this.residentModel.updateOne(
-      { _id: userId },
-      { $set: { password: body.password } },
-    );
+    const resident = await this.residentModel.findById(reset.id);
+    if (!resident) {
+      throw new BadRequestException('Invalid or expired reset token');
+    }
+    resident.password = body.password;
+    await resident.save();
 
     return { message: 'Password reset successful' };
   }
 
   async logout(token: string) {
-    const tokenDetails = await this.jwtService.decode(token);
+    const tokenDetails = assertSessionPayload(
+      this.jwtService.verify(token),
+      UserRole.Resident,
+    );
 
     const ttl = tokenDetails.exp - Math.floor(Date.now() / 1000);
 
@@ -383,10 +385,10 @@ export class ResidentService {
   }
 
   async getResidentDetailsByToken(token: string): Promise<any> {
-    const tokenDetails = await this.jwtService.decode(token);
-    if (!tokenDetails) {
-      throw new UnauthorizedException('unable to unauthenticate');
-    }
+    const tokenDetails = assertSessionPayload(
+      this.jwtService.verify(token),
+      UserRole.Resident,
+    );
 
     return this.getProfile(tokenDetails.id);
   }

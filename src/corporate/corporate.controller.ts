@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Headers,
   Get,
   Param,
   Patch,
@@ -13,6 +14,7 @@ import {
 import { CorporateService } from './corporate.service';
 import { ApiTags } from '@nestjs/swagger';
 import { Public } from '@common/guards/public.guard';
+import { CredentialThrottle } from '@common/security';
 import { SuccessResponse } from '@common/http';
 import {
   AuthenticatedCorporate,
@@ -49,6 +51,7 @@ export class CorporateController {
   }
 
   @Public()
+  @CredentialThrottle()
   @Post('login')
   async login(@Body() body: CorporateLoginDto) {
     await this.corporateService.loginCorporate(body);
@@ -56,6 +59,7 @@ export class CorporateController {
   }
 
   @Public()
+  @CredentialThrottle()
   @Post('verify-login')
   async verifyLogin(@Body() body: VerifyCorporateLogin) {
     const corporate = await this.corporateService.verifyLoginCode(body.code);
@@ -66,6 +70,7 @@ export class CorporateController {
   }
 
   @Public()
+  @CredentialThrottle()
   @Post('request-password-reset')
   async requestPasswordReset(@Body() body: CorporateForgotPasswordDto) {
     const corporate = await this.corporateService.requestPasswordReset(body);
@@ -73,19 +78,22 @@ export class CorporateController {
   }
 
   @Public()
+  @CredentialThrottle()
   @Post('verify-password-reset')
   async verifyReset(@Body() body: CorporateVerifyResetCodeDto) {
     const response = await this.corporateService.verifyPasswordResetCode(body);
     return new SuccessResponse('success', response);
   }
 
+  @Public()
+  @CredentialThrottle()
   @Post('reset-password')
   async resetPassword(
-    @AuthenticatedCorporate() corporate: AuthUser,
+    @Headers('authorization') authorization: string,
     @Body() body: ResetPasswordDto,
   ) {
     const response = await this.corporateService.resetPassword(
-      corporate.id,
+      authorization,
       body,
     );
 

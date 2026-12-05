@@ -17,13 +17,15 @@ import {
   ResidentUser,
 } from '@common/types';
 import { UserRole } from '@models/types';
-
-// import your 4 services
+import { AdministratorRole } from '@models/administrator.model';
 import { ResidentService } from '@src/resident/resident.service';
 import { AgentService } from '@src/agent/agent.service';
 import { CorporateService } from '@src/corporate/corporate.service';
 import { FacilityManagerService } from '@src/facility-manager/facility-manager.service';
 import { JwtService } from '@nestjs/jwt';
+import { PASSWORD_RESET_PURPOSE } from '@common/security';
+
+export const APP_USER_KEY = 'appUser';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -43,7 +45,6 @@ export class AuthGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req: Request & { user?: AuthUser } = ctx.switchToHttp().getRequest();
 
-    // Skip if endpoint is public
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       ctx.getHandler(),
       ctx.getClass(),
@@ -58,17 +59,31 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException(this.AUTHENTICATION_ERROR_MESSAGE);
     }
 
-    const isValidToken = this.jwtService.verify(token, {
-      secret: process.env.JWT_SECRET,
-    });
-    if (!isValidToken) {
+    let payload: {
+      id?: string;
+      role?: string;
+      email?: string;
+      purpose?: string;
+    };
+    try {
+      payload = this.jwtService.verify(token);
+    } catch {
       this.logger.warn('Invalid token provided');
+      throw new UnauthorizedException(this.AUTHENTICATION_ERROR_MESSAGE);
+    }
+
+    if (!payload?.id || payload.purpose === PASSWORD_RESET_PURPOSE) {
       throw new UnauthorizedException(this.AUTHENTICATION_ERROR_MESSAGE);
     }
 
     const isBlacklisted = await this.cacheService.get(`blacklist:${token}`);
     if (isBlacklisted)
       throw new UnauthorizedException(this.AUTHENTICATION_ERROR_MESSAGE);
+
+    const requiresAppUser = this.reflector.getAllAndOverride<boolean>(
+      APP_USER_KEY,
+      [ctx.getHandler(), ctx.getClass()],
+    );
 
     const strategies = [
       {
@@ -94,35 +109,44 @@ export class AuthGuard implements CanActivate {
       },
     ];
 
-    const strategy = strategies.find(
-      (strat) => strat.role === isValidToken.role,
-    );
-    if (!strategy) {
-      this.logger.warn(
-        `No strategy found for role ${isValidToken.role} in request`,
+    const strategy = strategies.find((strat) => strat.role === payload.role);
+    if (strategy) {
+      const user = await strategy.service[strategy.method](token).catch(
+        () => null,
       );
+      if (!user) {
+        this.logger.warn(
+          `failed to auth: no user found for role ${payload.role}`,
+        );
+        throw new UnauthorizedException(this.AUTHENTICATION_ERROR_MESSAGE);
+      }
+
+      req.user = {
+        id: String(payload.id),
+        email: user.email,
+        role: strategy.role,
+        firstName: user?.firstName ?? '',
+        lastName: user?.lastName ?? '',
+        token,
+      } satisfies
+        | AuthUser
+        | CorporateUser
+        | AgentUser
+        | FacilityManagerUser
+        | ResidentUser;
+      return true;
+    }
+
+    if (requiresAppUser) {
       throw new UnauthorizedException(this.AUTHENTICATION_ERROR_MESSAGE);
     }
 
-    const user = await strategy.service[strategy.method](token).catch(
-      () => null,
-    );
-    if (!user) {
-      this.logger.warn(
-        `failed to auth: no user found for role ${isValidToken.role}`,
-      );
-      throw new UnauthorizedException(this.AUTHENTICATION_ERROR_MESSAGE);
+    const staffRoles = new Set<string>(Object.values(AdministratorRole));
+    if (staffRoles.has(payload.role) || !payload.role) {
+      return true;
     }
 
-    req.user = {
-      id: String(user._id),
-      email: user.email,
-      role: strategy.role,
-      firstName: user?.firstName ?? '',
-      lastName: user?.lastName ?? '',
-      token,
-    } satisfies
-      AuthUser | CorporateUser | AgentUser | FacilityManagerUser | ResidentUser;
-    return true;
+    this.logger.warn(`No strategy found for role ${payload.role} in request`);
+    throw new UnauthorizedException(this.AUTHENTICATION_ERROR_MESSAGE);
   }
 }

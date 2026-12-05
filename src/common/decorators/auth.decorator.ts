@@ -1,5 +1,6 @@
 import {
   ExecutionContext,
+  SetMetadata,
   UseGuards,
   applyDecorators,
   createParamDecorator,
@@ -17,7 +18,7 @@ import {
   PspTeamMember,
   SmartbinPartnerUser,
 } from '../types';
-import { AuthGuard } from '@common/guards/actor.guard';
+import { APP_USER_KEY, AuthGuard } from '@common/guards/actor.guard';
 import { AdminAuthGuard } from '@common/guards/admin.guard';
 import { PspUserAuthGuard } from '@common/guards/pspAdmin.guard';
 import { SmartbinPartnerAuthGuard } from '@common/guards/smartbin-partner.guard';
@@ -40,7 +41,10 @@ export function CorporateAuth() {
 }
 
 export function Auth() {
-  return applyDecorators(UseGuards(AuthGuard));
+  return applyDecorators(
+    SetMetadata(APP_USER_KEY, true),
+    UseGuards(AuthGuard),
+  );
 }
 
 export function AdminAuth() {

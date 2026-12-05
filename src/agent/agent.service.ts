@@ -33,7 +33,13 @@ import {
   SendEmailEvent,
 } from '@src/notification/dto/event';
 import { ConfigAttributes } from '@src/config';
-import { comparePassword } from '@common/utils';
+import { comparePassword, createOneTimeCode } from '@common/utils';
+import {
+  assertResetRole,
+  assertSessionPayload,
+  readPasswordResetPayload,
+  signPasswordResetToken,
+} from '@common/security';
 import { UserKyc } from '@models/user-kyc.model';
 
 @Injectable()
@@ -125,19 +131,13 @@ export class AgentService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const loginCode = Math.floor(10000 + Math.random() * 90000).toString();
+    const loginCode = createOneTimeCode();
     const loginCodeExpiry = 600000; // 10mins
 
     await agent.save();
 
     await this.cacheService.set(
       CacheKeys.AgentLoginCode(String(loginCode)),
-      String(agent._id),
-      loginCodeExpiry,
-    );
-
-    await this.cacheService.set(
-      CacheKeys.AgentLoginCode(String(12345)),
       String(agent._id),
       loginCodeExpiry,
     );
@@ -255,13 +255,13 @@ export class AgentService {
   }
 
   async requestPasswordReset(email: string) {
-    const resetCode = Math.floor(10000 + Math.random() * 90000).toString();
+    const resetCode = createOneTimeCode();
     const expiry = 600000;
 
     const agent = await this.agentModel.findOne({ email });
     if (agent) {
       await this.cacheService.set(
-        CacheKeys.AgentLoginCode(String(resetCode)),
+        CacheKeys.AgentResetCode(String(resetCode)),
         String(agent._id),
         expiry,
       );
@@ -288,7 +288,7 @@ export class AgentService {
 
   async verifyPasswordResetCode(resetCode: string) {
     const agentId = await this.cacheService.get(
-      CacheKeys.AgentLoginCode(resetCode),
+      CacheKeys.AgentResetCode(resetCode),
     );
     if (!agentId) {
       throw new BadRequestException('Invalid or expired reset code');
@@ -299,30 +299,27 @@ export class AgentService {
       throw new BadRequestException('Invalid or expired reset code');
     }
 
-    const secret = this.configService.get('jwt.secret', { infer: true });
-    const token = jwt.sign(
-      {
-        id: agent._id,
-        role: UserRole.Agent,
-        payerId: agent.payerId,
-        email: agent.email,
-      },
-      secret,
-      { expiresIn: '7d' },
-    );
+    await this.cacheService.del(CacheKeys.AgentResetCode(resetCode));
+    const token = signPasswordResetToken(this.jwtService, {
+      id: agent._id,
+      role: UserRole.Agent,
+    });
 
     return { token };
   }
 
-  async completePasswordReset({
-    accountId,
-    newPassword,
-    confirmPassword,
-  }: {
-    accountId: string;
-    newPassword: string;
-    confirmPassword: string;
-  }) {
+  async completePasswordReset(
+    authorization: string,
+    {
+      newPassword,
+      confirmPassword,
+    }: {
+      newPassword: string;
+      confirmPassword: string;
+    },
+  ) {
+    const reset = readPasswordResetPayload(this.jwtService, authorization);
+    assertResetRole(reset, UserRole.Agent);
     if (
       !newPassword ||
       newPassword !== confirmPassword ||
@@ -331,18 +328,20 @@ export class AgentService {
       throw new BadRequestException('Passwords do not match or are too short');
     }
 
-    await this.agentModel.updateOne(
-      { _id: accountId },
-      {
-        $set: {
-          password: newPassword,
-        },
-      },
-    );
+    const agent = await this.agentModel.findById(reset.id);
+    if (!agent) {
+      throw new BadRequestException('Invalid or expired reset token');
+    }
+    agent.password = newPassword;
+    await agent.save();
+    return { message: 'Password reset successful' };
   }
 
   async logout(token: string) {
-    const tokenDetails = await this.jwtService.decode(token);
+    const tokenDetails = assertSessionPayload(
+      this.jwtService.verify(token),
+      UserRole.Agent,
+    );
 
     const ttl = tokenDetails.exp - Math.floor(Date.now() / 1000);
 
@@ -352,10 +351,10 @@ export class AgentService {
   }
 
   async getAgentDetailsByToken(token: string): Promise<any> {
-    const tokenDetails = await this.jwtService.decode(token);
-    if (!tokenDetails) {
-      throw new UnauthorizedException('unable to unauthenticate');
-    }
+    const tokenDetails = assertSessionPayload(
+      this.jwtService.verify(token),
+      UserRole.Agent,
+    );
 
     return this.getProfile(tokenDetails.id);
   }
