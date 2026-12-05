@@ -11,9 +11,6 @@ export const mongodbConfigOptions: MongooseModuleAsyncOptions = {
       connection.on('error', (error) => {
         console.error('MongoDB connection error', error);
       });
-      connection.on('connected', () => {
-        console.log('MongoDB connected', connection.db.databaseName);
-      });
     },
   }),
 };
