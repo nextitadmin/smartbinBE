@@ -33,7 +33,8 @@ async function bootstrap() {
   const frontendUrl = config.get('frontendUrl', { infer: true });
   const adminFrontendUrl = config.get('adminFrontendUrl', { infer: true });
   app.enableCors({
-    origin: [frontendUrl, adminFrontendUrl].filter(Boolean),
+    origin: '*',
+    // origin: [frontendUrl, adminFrontendUrl].filter(Boolean),
     credentials: true,
   });
   app.use(
