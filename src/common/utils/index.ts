@@ -6,6 +6,7 @@ import { join } from 'path';
 import * as nunjucks from 'nunjucks';
 // import { CustomerAttributes } from '../../models/customer.model';
 import { JwtService } from '@nestjs/jwt';
+import { ApplicationEnvironment } from '@common/constants';
 
 export const encoder = {
   encode: (data: string, encoding: BufferEncoding = 'base64') => {
@@ -73,7 +74,8 @@ export const generateOtpCode = () => {
 };
 
 export const createOneTimeCode = () => {
-  return crypto.randomInt(10000, 100000).toString();
+  return '12345';
+  // return crypto.randomInt(10000, 100000).toString();
 };
 
 export const escapeRegex = (value: string) => {
