@@ -37,26 +37,34 @@ async function bootstrap() {
     // origin: [frontendUrl, adminFrontendUrl].filter(Boolean),
     credentials: true,
   });
-  app.use(
-    helmet({
-      xPoweredBy: false,
-      contentSecurityPolicy: {
-        directives: {
-          defaultSrc: [`'self'`, 'unpkg.com'],
-          styleSrc: [
-            `'self'`,
-            `'unsafe-inline'`,
-            'cdn.jsdelivr.net',
-            'fonts.googleapis.com',
-            'unpkg.com',
-          ],
-          fontSrc: [`'self'`, 'fonts.gstatic.com', 'data:'],
-          imgSrc: [`'self'`, 'data:', 'cdn.jsdelivr.net'],
-          scriptSrc: [`'self'`, 'cdn.jsdelivr.net', 'unpkg.com'],
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/documentation')) {
+      return helmet({
+        contentSecurityPolicy: {
+          directives: {
+            defaultSrc: ["'self'"],
+            scriptSrc: ["'self'", "'unsafe-inline'", 'cdn.jsdelivr.net'],
+            styleSrc: [
+              "'self'",
+              "'unsafe-inline'",
+              'cdn.jsdelivr.net',
+              'fonts.googleapis.com',
+            ],
+            fontSrc: [
+              "'self'",
+              'fonts.gstatic.com',
+              'fonts.scalar.com',
+              'data:',
+            ],
+            imgSrc: ["'self'", 'data:', 'cdn.jsdelivr.net'],
+            connectSrc: ["'self'", 'proxy.scalar.com'],
+            workerSrc: ["'self'", 'blob:'],
+          },
         },
-      },
-    }),
-  );
+      })(req, res, next);
+    }
+    return helmet()(req, res, next);
+  });
 
   app.use(
     session({

@@ -19,7 +19,7 @@ export class PaymentController {
   @SkipThrottle()
   @Post('notification/:paymentProviderKey')
   async handlePaymentNotification(
-    @Body() body: Record<string, any>,
+    @Body() body: Object,
     @Param('paymentProviderKey') paymentProviderKey: string,
   ) {
     console.dir(

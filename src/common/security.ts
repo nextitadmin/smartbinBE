@@ -65,10 +65,7 @@ export function assertSessionPayload<
   return payload as T & { id: string };
 }
 
-export function assertResetRole(
-  payload: { role: string },
-  role: string,
-): void {
+export function assertResetRole(payload: { role: string }, role: string): void {
   if (payload.role !== role) {
     throw new UnauthorizedException('Invalid or expired reset token');
   }

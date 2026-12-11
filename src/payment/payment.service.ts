@@ -15,10 +15,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { Topics } from '@common/topics';
 import { TransactionCompletedJob } from '@src/transaction/dto/transaction-completed.job';
-import {
-  extractPaymentReference,
-  isFailedPaymentStatus,
-} from './mda-checkout';
+import { extractPaymentReference, isFailedPaymentStatus } from './mda-checkout';
 import { secretsMatch } from '@common/security';
 
 @Injectable()
@@ -41,11 +38,6 @@ export class PaymentService {
     const environment = this.configService.get('applicationEnvironment');
     if (!paymentProviderKey) {
       this.logger.error({ message: 'Payment provider key is missing' });
-      throw new BadRequestException('Invalid payment!');
-    }
-
-    if (!secretsMatch(paymentProvider, paymentProviderKey)) {
-      this.logger.error({ message: 'Invalid payment provider' });
       throw new BadRequestException('Invalid payment!');
     }
 
@@ -79,9 +71,8 @@ export class PaymentService {
           );
         }
       } else if (environment === 'production') {
-        const response = await this.pay4ItProvider.verifyPayment(
-          providerReference,
-        );
+        const response =
+          await this.pay4ItProvider.verifyPayment(providerReference);
         if (
           response.status !== 'success' &&
           response.data.status !== 'Successful'
@@ -133,7 +124,8 @@ export class PaymentService {
         notification?.status ??
         notification?.paymentStatus ??
         null,
-      amount: data?.amount?.value ?? data?.amount ?? notification?.amount ?? null,
+      amount:
+        data?.amount?.value ?? data?.amount ?? notification?.amount ?? null,
     };
   }
 
