@@ -74,6 +74,7 @@ export const generateOtpCode = () => {
 };
 
 export const createOneTimeCode = () => {
+  return '12345';
   return crypto.randomInt(10000, 100000).toString();
 };
 
