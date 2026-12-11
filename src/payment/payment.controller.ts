@@ -22,6 +22,10 @@ export class PaymentController {
     @Body() body: Record<string, any>,
     @Param('paymentProviderKey') paymentProviderKey: string,
   ) {
+    console.dir(
+      { info: `PAYMENT NOTIFICATION FOR ${paymentProviderKey}`, body },
+      { depth: Infinity },
+    );
     const response = await this.paymentService.handlePaymentNotification(
       body,
       paymentProviderKey,
