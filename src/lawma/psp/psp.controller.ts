@@ -40,6 +40,12 @@ export class PspController {
     return new SuccessResponse('psp created', response);
   }
 
+  // @Get()
+  // async getPspMetrics(@AuthenticatedAdmin() admin: AdminUser) {
+  //   const response = await this.pspService.createPsp(psp, admin);
+  //   return new SuccessResponse('psp created', response);
+  // }
+
   // @Post('/:id/members')
   // async createPspMembers(
   //   @Param() param: IdDTO,
@@ -71,15 +77,18 @@ export class PspController {
   }
 
   @Put(':id/change-status')
-  async deactivatePsp(@Param() param: IdDTO, @Body() body: ChangeStatusPspDto, @AuthenticatedAdmin() admin: AdminUser) {
+  async deactivatePsp(
+    @Param() param: IdDTO,
+    @Body() body: ChangeStatusPspDto,
+    @AuthenticatedAdmin() admin: AdminUser,
+  ) {
     const response = await this.pspService.changePspStatus(
       param.id,
       body.status,
-      admin
+      admin,
     );
     return new SuccessResponse('psp deactivated', response);
   }
-
 
   @Public()
   @Get('roles')

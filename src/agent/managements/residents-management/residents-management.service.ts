@@ -11,7 +11,7 @@ export class ResidentsManagementService {
   constructor(
     @InjectModel(Resident.name)
     private readonly residentModel: Model<Resident>,
-  ) { }
+  ) {}
 
   async getResidents({ agentId }: { agentId?: string } = {}) {
     return this.residentModel.find({
@@ -38,10 +38,12 @@ export class ResidentsManagementService {
       throw new ConflictException(ErrorMessages.DUPLICATE_EMAIL);
     }
 
-    return this.residentModel.create({
+    const newResident = await this.residentModel.create({
       ...data,
       agentId: data.agentId,
+      lgaId: data.localGovernmentArea,
     });
+    return newResident._id;
   }
 
   async updateResident(

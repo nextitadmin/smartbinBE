@@ -48,6 +48,7 @@ export interface ConfigAttributes {
     secretKey: string;
   };
   mda: {
+    applyRevenueCheckout: boolean;
     baseUrl: string;
     apiKey?: string;
     agencyCode: string;
@@ -113,6 +114,7 @@ const config = (): ConfigAttributes => ({
     secretKey: process.env.PAY4IT_SECRET_KEY,
   },
   mda: {
+    applyRevenueCheckout: process.env.APPLY_MDA_REVENUE_CHECKOUT === 'true',
     baseUrl:
       process.env.TRUSTPOINTLY_REVPAY_BASE_URL ||
       'https://trustpointly-internal-staging.azurewebsites.net',

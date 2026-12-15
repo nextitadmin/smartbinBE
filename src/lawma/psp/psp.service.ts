@@ -23,7 +23,11 @@ import {
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import { CacheKeys } from '@src/shared/constants';
-import { createOneTimeCode, generateRandomChars, getHashedPassword } from '@common/utils';
+import {
+  createOneTimeCode,
+  generateRandomChars,
+  getHashedPassword,
+} from '@common/utils';
 import { ConfigService } from '@nestjs/config';
 import { ConfigAttributes } from '@src/config';
 import { RbacService } from '@src/rbac/rbac.service';
@@ -248,4 +252,7 @@ export class PspService implements OnModuleInit {
   async addRole(payload: AddRoleDto & { createdBy: string }) {
     return this.rbacService.createRole(payload);
   }
+
+  // Metrics
+  async getPspMetrics() {}
 }

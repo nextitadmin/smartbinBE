@@ -63,6 +63,11 @@ export class MdaPaymentService {
   ) {}
 
   async openCheckout(assessmentReference: string): Promise<MdaCheckout> {
+    const mdaConfig = this.configService.get('mda', { infer: true });
+    if (!mdaConfig.applyRevenueCheckout) {
+      return null;
+    }
+
     const transaction = await this.transactionModel.findOne({
       transactionReference: assessmentReference,
     });
