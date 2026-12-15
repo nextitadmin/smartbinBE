@@ -35,7 +35,6 @@ export class PSP {
   })
   administrator_email: string;
 
-
   @Prop({
     type: SchemaTypes.String,
     required: true,
@@ -62,7 +61,8 @@ export class PSP {
   company_address: string;
 
   @Prop({
-    enum: Object.values(PSPStatus), default: PSPStatus.ACTIVE
+    enum: Object.values(PSPStatus),
+    default: PSPStatus.ACTIVE,
   })
   status: string;
 

@@ -96,8 +96,8 @@ export class PspService implements OnModuleInit {
     const existingUser = await this.pspUser.findOne({
       email: psp.administrator_email,
     });
-    console.log({ existingUser });
-    if (existingUser || existingUser.phone_number === psp.administrator_phone) {
+
+    if (existingUser && existingUser.phone_number === psp.administrator_phone) {
       throw new ConflictException('User already exists');
     }
 

@@ -21,7 +21,7 @@ export class TeamService {
   constructor(
     @InjectModel(TeamMember.name)
     private readonly teamMemberModel: Model<TeamMemberDocument>,
-  ) { }
+  ) {}
 
   async addTeamMember({
     userId,

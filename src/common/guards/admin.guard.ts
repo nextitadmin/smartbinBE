@@ -58,6 +58,7 @@ export class AdminAuthGuard implements CanActivate {
       role: administrator.role,
       name: administrator.name,
       token: token,
+      ipAddress: req.ip || 'null',
     };
 
     return true;

@@ -25,7 +25,7 @@ export class AuditLogService {
       email: administrator.email,
       action: action,
       platform: administrator.userAgent,
-      ipAddress: administrator.ipAddress,
+      ipAddress: administrator?.ipAddress || 'N/A',
       userType: userType,
     });
   }
