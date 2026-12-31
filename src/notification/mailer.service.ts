@@ -74,6 +74,18 @@ export class MailerService {
     });
   }
 
+  @OnEvent(MailNotificationEvents.Account.TeamMemberInvite)
+  async onTeamMemberInvite(event: SendEmailEvent) {
+    const { from, context, to, subject } = event.data;
+    await this.sendMail({
+      from,
+      template: Templates.TeamMemberInvite,
+      to,
+      context,
+      subject,
+    });
+  }
+
   @OnEvent(MailNotificationEvents.Account.ResetPassword)
   async onAccountResetPassword(event: SendEmailEvent) {
     const { from, context, to, subject } = event.data;

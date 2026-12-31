@@ -8,6 +8,7 @@ export const MailNotificationEvents = Object.freeze({
     VerificationOTP: 'verificaton.otp.account',
     Welcome: 'welcome.account',
     ResetPassword: 'password.reset.account',
+    TeamMemberInvite: 'team.member.invite.account',
   },
   Application: {
     SmartBinUpdate: 'notification.smartbin.updated',
@@ -28,6 +29,7 @@ export enum Templates {
   PayerGenerated = 'payer-generated',
   VerificationOTP = 'verify-otp',
   Welcome = 'welcome',
+  TeamMemberInvite = 'team-member-invite',
   SmartBinUpdate = 'smartbin-update',
   PickupUpdate = 'pickup-update',
   WalletUpdate = 'wallet-update',

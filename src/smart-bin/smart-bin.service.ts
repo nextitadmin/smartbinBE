@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
@@ -11,8 +12,10 @@ import {
   DEFAULT_SMART_BIN_AMOUNT,
   SmartBin,
   SmartBinAttributes,
+  SmartBinPaymentStatus,
   SmartbinDocument,
   SmartbinStatus,
+  PaymentMethod as SmartBinPaymentMethod,
 } from '@models/smart-bin.model';
 import { Resident } from '@models/users/resident.model';
 import { Agent } from '@models/users/agent.model';
@@ -22,6 +25,7 @@ import { Bill } from '@models/bill.model';
 import { Wallet } from '@models/wallet.model';
 import {
   ServiceType,
+  PaymentMethod as TransactionPaymentMethod,
   Transaction,
   TransactionAttributes,
   TransactionStatus,
@@ -64,6 +68,8 @@ import { MdaPaymentService } from '@src/payment/mda-payment.service';
 
 @Injectable()
 export class SmartBinService {
+  private readonly logger = new Logger(SmartBinService.name);
+
   constructor(
     @InjectModel(SmartBin.name) private readonly smartbinModel: Model<SmartBin>,
     @InjectModel(Resident.name) private readonly residentModel: Model<Resident>,
@@ -104,7 +110,9 @@ export class SmartBinService {
     ]);
 
     return {
-      data: applications,
+      data: applications.map((application) =>
+        this.withPaymentStatus(application),
+      ),
       paging: {
         total,
         page,
@@ -147,6 +155,9 @@ export class SmartBinService {
           applicationData.transactionReference || generateTransactionRef,
         branchId: applicationData.branchId,
         ...applicationData,
+        paymentStatus: applicationData.transactionReference
+          ? SmartBinPaymentStatus.Successful
+          : SmartBinPaymentStatus.Unpaid,
         applicationHistory: [
           {
             timestamp: new Date(),
@@ -197,10 +208,13 @@ export class SmartBinService {
           userId: new Types.ObjectId(facilityManagerId),
           customerType: UserRole.Facility,
         })
+        .populate('payment')
         .sort({ createdAt: -1 })
         .lean(),
     ]);
-    return applications;
+    return applications.map((application) =>
+      this.withPaymentStatus(application),
+    );
   }
   async getFacilityBinApplication(facilityMgrId: string, page = 1, limit = 10) {
     const skip = (page - 1) * limit;
@@ -223,7 +237,9 @@ export class SmartBinService {
     ]);
 
     return {
-      data: applications,
+      data: applications.map((application) =>
+        this.withPaymentStatus(application),
+      ),
       paging: {
         total,
         page,
@@ -262,6 +278,9 @@ export class SmartBinService {
       facilityId: facilty._id,
       binId: `#${generateRandomChars(4, 'number')}`,
       ...applicationData,
+      paymentStatus: applicationData.transactionReference
+        ? SmartBinPaymentStatus.Successful
+        : SmartBinPaymentStatus.Unpaid,
       applicationHistory: [
         {
           timestamp: new Date(),
@@ -350,10 +369,10 @@ export class SmartBinService {
           }
         }
 
-        return {
+        return this.withPaymentStatus({
           customerName,
           ...app,
-        };
+        });
       }),
     );
 
@@ -377,6 +396,7 @@ export class SmartBinService {
           userId: new Types.ObjectId(corporateId),
           customerType: UserRole.Corporate,
         })
+        .populate('payment')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -388,7 +408,9 @@ export class SmartBinService {
     ]);
 
     return {
-      data: applications,
+      data: applications.map((application) =>
+        this.withPaymentStatus(application),
+      ),
       paging: {
         total,
         page,
@@ -401,12 +423,13 @@ export class SmartBinService {
   async getBinApplicationsByUserId(userId: string, userType: string) {
     const smartbins = await this.smartbinModel
       .find({ userId: userId, customerType: userType })
+      .populate('payment')
       .sort({ createdAt: -1 })
       .lean();
     if (!smartbins || smartbins.length === 0) {
       throw new NotFoundException('No bin applications found for this user');
     }
-    return smartbins;
+    return smartbins.map((application) => this.withPaymentStatus(application));
   }
 
   private estimateAnnualSubscription(bills: Bill[]): number {
@@ -896,7 +919,7 @@ export class SmartBinService {
     if (!smartbin) {
       throw new NotFoundException('Bin application not found');
     }
-    return smartbin;
+    return this.withPaymentStatus(smartbin);
   }
 
   async updateStatus(orderId: string, newStatus: SmartbinStatus) {
@@ -1101,6 +1124,9 @@ export class SmartBinService {
       updatedByActivated: statusUpdaters[SmartbinStatus.Activated] || null,
 
       applicationHistory: smartBin?.applicationHistory || [],
+      payment: (smartBin as any)?.payment || null,
+      paymentStatus: this.resolvePaymentStatus(smartBin),
+      transactionReference: smartBin?.transactionReference,
     };
 
     return { data };
@@ -1512,6 +1538,420 @@ export class SmartBinService {
         pages: Math.ceil(total / limit),
         size: limit,
       },
+    };
+  }
+
+  async reconcilePendingApplicationPayments() {
+    const startedAt = Date.now();
+    const applications = await this.smartbinModel
+      .find({
+        status: {
+          $nin: [SmartbinStatus.Cancelled, SmartbinStatus.Declined],
+        },
+        $or: [
+          { paymentStatus: { $exists: false } },
+          { paymentStatus: null },
+          { paymentStatus: { $ne: SmartBinPaymentStatus.Successful } },
+        ],
+      })
+      .sort({ createdAt: 1 })
+      .limit(200)
+      .lean();
+
+    let paidCount = 0;
+    let syncedCount = 0;
+
+    for (const application of applications) {
+      try {
+        const result = await this.reconcileApplicationPayment(application);
+        if (result === 'paid') {
+          paidCount += 1;
+        } else if (result === 'synced') {
+          syncedCount += 1;
+        }
+      } catch (error) {
+        this.logger.error(
+          `Failed to reconcile Smart Bin application ${application._id}`,
+          error instanceof Error ? error.stack : String(error),
+        );
+      }
+    }
+
+    return {
+      matchedCount: applications.length,
+      paidCount,
+      syncedCount,
+      durationMs: Date.now() - startedAt,
+    };
+  }
+
+  private async reconcileApplicationPayment(application: any) {
+    const paidTransaction =
+      await this.findPaidTransactionForApplication(application);
+
+    if (paidTransaction) {
+      await this.markApplicationPaid(application, paidTransaction);
+      return 'paid';
+    }
+
+    const linkedTransaction = await this.findLinkedTransaction(application);
+    if (!linkedTransaction) {
+      return 'unpaid';
+    }
+
+    const nextStatus = this.mapTransactionStatusToPaymentStatus(
+      linkedTransaction.status,
+    );
+    if (
+      nextStatus &&
+      nextStatus !== SmartBinPaymentStatus.Successful &&
+      application.paymentStatus !== nextStatus
+    ) {
+      await this.smartbinModel.updateOne(
+        { _id: application._id },
+        { $set: { paymentStatus: nextStatus } },
+      );
+      return 'synced';
+    }
+
+    return 'unpaid';
+  }
+
+  private async findPaidTransactionForApplication(application: any) {
+    const linkedTransactions = await this.findTransactionsForReferences(
+      [application.transactionReference].filter(Boolean),
+    );
+    const successfulLinked = linkedTransactions.find(
+      (transaction) => transaction.status === TransactionStatus.Successful,
+    );
+    if (successfulLinked) {
+      return successfulLinked;
+    }
+
+    const claimedReferences = await this.getClaimedPaymentReferences(
+      application._id,
+    );
+    const amountCandidates = this.getApplicationAmountCandidates(application);
+    const createdAt = application.createdAt
+      ? new Date(application.createdAt)
+      : new Date(0);
+
+    const candidatePayments = await this.transactionModel
+      .find({
+        userId: application.userId,
+        status: TransactionStatus.Successful,
+        service: {
+          $in: [ServiceType.SmartBinPurchase, ServiceType.WalletCharge],
+        },
+        createdAt: { $gte: createdAt },
+        transactionReference: { $nin: claimedReferences },
+        $or: [
+          { 'metadata.smartBinApplicationId': { $exists: false } },
+          { 'metadata.smartBinApplicationId': null },
+          { 'metadata.smartBinApplicationId': String(application._id) },
+        ],
+      })
+      .sort({ createdAt: 1 })
+      .lean();
+
+    return (
+      candidatePayments.find((transaction) => {
+        if (
+          transaction.service === ServiceType.SmartBinPurchase &&
+          amountCandidates.has(transaction.amount)
+        ) {
+          return true;
+        }
+
+        if (transaction.service !== ServiceType.WalletCharge) {
+          return false;
+        }
+
+        const metadataReference =
+          transaction.metadata?.applicationReference ||
+          transaction.metadata?.transactionReference;
+        if (
+          metadataReference &&
+          metadataReference === application.transactionReference
+        ) {
+          return true;
+        }
+
+        if (!amountCandidates.has(transaction.amount)) {
+          return false;
+        }
+
+        const chargedAt = transaction.createdAt
+          ? new Date(transaction.createdAt).getTime()
+          : 0;
+        const appliedAt = createdAt.getTime();
+        const dayMs = 24 * 60 * 60 * 1000;
+        return chargedAt >= appliedAt && chargedAt - appliedAt <= dayMs;
+      }) || null
+    );
+  }
+
+  private async findLinkedTransaction(application: any) {
+    const transactions = await this.findTransactionsForReferences(
+      [application.transactionReference].filter(Boolean),
+    );
+    return (
+      transactions.find(
+        (transaction) =>
+          transaction.service === ServiceType.SmartBinPurchase,
+      ) ||
+      transactions[0] ||
+      null
+    );
+  }
+
+  private async findTransactionsForReferences(references: string[]) {
+    if (!references.length) {
+      return [];
+    }
+
+    return this.transactionModel
+      .find({
+        $or: [
+          { transactionReference: { $in: references } },
+          { billReference: { $in: references } },
+        ],
+      })
+      .lean();
+  }
+
+  private async getClaimedPaymentReferences(applicationId: unknown) {
+    const paidApplications = await this.smartbinModel
+      .find({
+        _id: { $ne: applicationId },
+        paymentStatus: SmartBinPaymentStatus.Successful,
+      })
+      .select('transactionReference')
+      .lean();
+
+    return paidApplications
+      .map((application) => application.transactionReference)
+      .filter(Boolean);
+  }
+
+  private getApplicationAmountCandidates(application: any) {
+    return new Set(
+      [
+        application.amount,
+        DEFAULT_SMART_BIN_AMOUNT,
+        5000,
+        100000,
+      ].filter((amount) => typeof amount === 'number' && amount > 0),
+    );
+  }
+
+  private async markApplicationPaid(application: any, paidTransaction: any) {
+    const paymentMethod =
+      paidTransaction.paymentMethod === TransactionPaymentMethod.Wallet ||
+      paidTransaction.service === ServiceType.WalletCharge
+        ? SmartBinPaymentMethod.Wallet
+        : SmartBinPaymentMethod.AlatByWema;
+
+    await this.transactionModel.updateMany(
+      {
+        userId: application.userId,
+        service: ServiceType.SmartBinPurchase,
+        status: { $ne: TransactionStatus.Successful },
+        $or: [
+          { transactionReference: application.transactionReference },
+          { transactionReference: paidTransaction.transactionReference },
+          { billReference: application.transactionReference },
+        ],
+      },
+      {
+        $set: {
+          status: TransactionStatus.Successful,
+          completedAt: paidTransaction.completedAt || new Date(),
+          paymentMethod:
+            paidTransaction.paymentMethod || TransactionPaymentMethod.Wallet,
+          ...(paidTransaction.walletId
+            ? { walletId: paidTransaction.walletId }
+            : {}),
+        },
+      },
+    );
+
+    await this.transactionModel.updateOne(
+      { _id: paidTransaction._id },
+      {
+        $set: {
+          'metadata.smartBinApplicationId': String(application._id),
+        },
+      },
+    );
+
+    const updatedApplication = await this.smartbinModel.findOneAndUpdate(
+      {
+        _id: application._id,
+        paymentStatus: { $ne: SmartBinPaymentStatus.Successful },
+      },
+      {
+        $set: {
+          paymentStatus: SmartBinPaymentStatus.Successful,
+          paymentMethod,
+        },
+        $push: {
+          applicationHistory: {
+            timestamp: new Date(),
+            status: application.status || SmartbinStatus.Pending,
+            description: 'Payment received',
+          },
+        },
+      },
+      { new: true },
+    );
+
+    if (!updatedApplication) {
+      return;
+    }
+
+    await this.notifyApplicationPaymentReceived(updatedApplication);
+  }
+
+  private async notifyApplicationPaymentReceived(application: {
+    _id?: unknown;
+    userId: Types.ObjectId | string;
+    customerType: UserRole | string;
+    email?: string;
+    name?: string;
+    businessName?: string;
+    binId?: string;
+    transactionReference?: string;
+  }) {
+    const contact = await this.inferCustomerContact(
+      application.userId as Types.ObjectId,
+      application.customerType as UserRole,
+    );
+    const email = application.email || contact.email;
+    const firstName =
+      contact.firstName ||
+      application.name ||
+      application.businessName ||
+      'Customer';
+
+    if (email) {
+      this.eventEmitter.emit(
+        MailNotificationEvents.Application.SmartBinUpdate,
+        new SendEmailEvent({
+          to: email,
+          from: '"LAWMA SMARTBIN" <' + process.env.MAIL_FROM + '>',
+          subject: 'SmartBin Application Payment Received',
+          context: {
+            firstName,
+            orderId:
+              application.binId ||
+              application.transactionReference ||
+              String(application._id),
+            status: 'Payment received. Your application is awaiting approval.',
+          },
+        }),
+      );
+    }
+
+    this.eventEmitter.emit(
+      events.notifications.created,
+      new NotificationEvent({
+        userId: String(application.userId),
+        title: 'SmartBin Payment Received',
+        text: `Payment for SmartBin application ${
+          application.binId || application.transactionReference
+        } was received. Your application is awaiting approval.`,
+        type: NotificationType.SmartBinUpdate,
+      }),
+    );
+  }
+
+  private withPaymentStatus<T extends Record<string, any>>(application: T) {
+    if (!application) {
+      return application;
+    }
+
+    return {
+      ...application,
+      paymentStatus: this.resolvePaymentStatus(application),
+    };
+  }
+
+  private resolvePaymentStatus(application: any) {
+    if (application?.paymentStatus === SmartBinPaymentStatus.Successful) {
+      return SmartBinPaymentStatus.Successful;
+    }
+
+    if (application?.payment?.status === TransactionStatus.Successful) {
+      return SmartBinPaymentStatus.Successful;
+    }
+
+    if (application?.paymentStatus) {
+      return application.paymentStatus;
+    }
+
+    return (
+      this.mapTransactionStatusToPaymentStatus(application?.payment?.status) ||
+      SmartBinPaymentStatus.Unpaid
+    );
+  }
+
+  private mapTransactionStatusToPaymentStatus(status?: string) {
+    switch (status) {
+      case TransactionStatus.Successful:
+        return SmartBinPaymentStatus.Successful;
+      case TransactionStatus.Pending:
+        return SmartBinPaymentStatus.Pending;
+      case TransactionStatus.Failed:
+        return SmartBinPaymentStatus.Failed;
+      case TransactionStatus.Abandoned:
+        return SmartBinPaymentStatus.Abandoned;
+      default:
+        return null;
+    }
+  }
+
+  private async inferCustomerContact(
+    userId: Types.ObjectId,
+    customerType: UserRole,
+  ): Promise<{ firstName: string; email?: string }> {
+    let customer: any;
+    if (customerType === UserRole.Resident) {
+      customer = await this.residentModel
+        .findById(userId)
+        .select('firstName lastName email')
+        .lean();
+    } else if (customerType === UserRole.Corporate) {
+      customer = await this.corporateModel
+        .findById(userId)
+        .select('businessName email')
+        .lean();
+    } else if (customerType === UserRole.Agent) {
+      customer = await this.agentModel
+        .findById(userId)
+        .select('firstName lastName email')
+        .lean();
+    } else if (customerType === UserRole.Facility) {
+      customer = await this.facilityModel
+        .findById(userId)
+        .select('firstName lastName email')
+        .lean();
+    }
+
+    if (!customer) {
+      return { firstName: 'Customer' };
+    }
+
+    if (customerType === UserRole.Corporate) {
+      return {
+        firstName: customer.businessName || 'Customer',
+        email: customer.email,
+      };
+    }
+
+    return {
+      firstName: customer.firstName || 'Customer',
+      email: customer.email,
     };
   }
 }

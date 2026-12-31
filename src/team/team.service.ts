@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { TeamMember, TeamMemberDocument } from '@models/team.model';
+import { Agent, AgentDocument } from '@models/users/agent.model';
 import { Model, Types } from 'mongoose';
 import { ErrorMessages } from '@common/constants';
 import { FacilityManagerService } from '@src/facility-manager/facility-manager.service';
@@ -15,12 +16,20 @@ import {
 import { AuthUser } from '@common/types';
 import { UserRole } from '@models/types';
 import { Paging } from '@common/http';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  MailNotificationEvents,
+  SendEmailEvent,
+} from '@src/notification/dto/event';
 
 @Injectable()
 export class TeamService {
   constructor(
     @InjectModel(TeamMember.name)
     private readonly teamMemberModel: Model<TeamMemberDocument>,
+    @InjectModel(Agent.name)
+    private readonly agentModel: Model<AgentDocument>,
+    private readonly ee: EventEmitter2,
   ) {}
 
   async addTeamMember({
@@ -46,7 +55,42 @@ export class TeamService {
       accountType,
       ...dto,
     });
+
+    if (accountType === UserRole.Agent) {
+      await this.sendAgentTeamMemberInvite(userId, teamMember);
+    }
+
     return teamMember;
+  }
+
+  private async sendAgentTeamMemberInvite(
+    agentId: string,
+    teamMember: TeamMemberDocument,
+  ) {
+    const agent = await this.agentModel
+      .findById(agentId)
+      .select('agencyName firstName lastName')
+      .lean();
+
+    const agencyName =
+      agent?.agencyName ||
+      [agent?.firstName, agent?.lastName].filter(Boolean).join(' ') ||
+      'your agency';
+
+    this.ee.emit(
+      MailNotificationEvents.Account.TeamMemberInvite,
+      new SendEmailEvent({
+        to: teamMember.email,
+        from: '"LAWMA SMARTBIN" <' + process.env.MAIL_FROM + '>',
+        subject: `Invitation to join ${agencyName} on SmartBin`,
+        context: {
+          name: teamMember.name,
+          email: teamMember.email,
+          agencyName,
+          branch: teamMember.branch || '',
+        },
+      }),
+    );
   }
 
   async getTeamMembersForUser(user: AuthUser) {

@@ -32,6 +32,14 @@ export enum PaymentMethod {
   Wallet = 'wallet',
 }
 
+export enum SmartBinPaymentStatus {
+  Unpaid = 'unpaid',
+  Pending = 'pending',
+  Successful = 'successful',
+  Failed = 'failed',
+  Abandoned = 'abandoned',
+}
+
 export enum BinAssignmentStatus {
   Assigned = 'assigned',
   Unassigned = 'unassigned',
@@ -55,6 +63,7 @@ export interface SmartBinAttributes {
   customerType: UserRole;
   lawmaCustomerType?: LAWMACustomerType;
   paymentMethod?: PaymentMethod;
+  paymentStatus?: SmartBinPaymentStatus;
   buildingName?: string;
   address?: string;
   businessType?: string;
@@ -207,6 +216,13 @@ export class SmartBin extends Document {
     default: PaymentMethod.Wallet,
   })
   paymentMethod?: PaymentMethod;
+
+  @Prop({
+    type: String,
+    enum: Object.values(SmartBinPaymentStatus),
+    default: SmartBinPaymentStatus.Unpaid,
+  })
+  paymentStatus?: SmartBinPaymentStatus;
 
   @Prop({
     type: Boolean,

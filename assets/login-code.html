@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 
 <head>
     <meta charset="UTF-8" />
@@ -7,10 +7,11 @@
     <title>Email Notification</title>
     <style>
         body {
-            font-family: "Inter", sans-serif;
+            font-family: "Inter", Arial, sans-serif;
             background-color: #f4f4f4;
             margin: 0;
             padding: 0;
+            color: #1f2937;
         }
 
         p {
@@ -47,7 +48,7 @@
         }
 
         .header-stack {
-            font-family: "plusJakarta", sans-serif;
+            font-family: "plusJakarta", Arial, sans-serif;
             display: flex;
             flex-direction: column;
             font-size: 0.85em;
@@ -260,16 +261,16 @@
 
 <body>
     <div class="email-container">
-        <div class="header">
-            <div class="header-container">
-                <img src="icons/lagos.png" alt="logo" />
-                <div class="header-stack">
-                    <span>LASG UTILITY </span>
-                    <span>SERVICE MANAGEMENT</span>
-                </div>
-            </div>
-            <div class="header-dash"><span></span><span></span><span></span></div>
+    <div class="header">
+      <div class="header-container">
+        <img src="icons/lagos.png" alt="Lagos State Government" />
+        <div class="header-stack">
+          <span>LASG UTILITY </span>
+          <span>SERVICE MANAGEMENT</span>
         </div>
+      </div>
+      <div class="header-dash"><span></span><span></span><span></span></div>
+    </div>
 
         <div class="content">
             <p class="greeting">Hello, <span class="capitalize">{{firstName}}</span></p>
@@ -291,18 +292,17 @@
             </div>
         </div>
 
-        <div class="footer">
-            <div class="footer-content">
-                <span style="color: #000">
-                    &copy; 2025 LASG Utility Service Management. All rights reserved.
-                </span>
-                <span>
-                    Got any issues? Send us a message at
-                    <a href="mailto:help@utilityservice.com"
-                        style="text-decoration: none; color: #888">help@utilityservice.com</a>
-                </span>
-            </div>
-        </div>
+    <div class="footer">
+      <div class="footer-content">
+        <span style="color: #000">
+          &copy; 2026 LASG Utility Service Management. All rights reserved.
+        </span>
+        <span>
+          For assistance, please contact
+          <a href="mailto:help@utilityservice.com" style="text-decoration: none; color: #888">help@utilityservice.com</a>
+        </span>
+      </div>
+    </div>
 
         <div class="corner-container"></div>
     </div>

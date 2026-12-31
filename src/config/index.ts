@@ -65,6 +65,9 @@ export interface ConfigAttributes {
   subscriptionExpiry: {
     enabled: boolean;
   };
+  smartBinPaymentSync: {
+    enabled: boolean;
+  };
 }
 
 const config = (): ConfigAttributes => ({
@@ -133,6 +136,9 @@ const config = (): ConfigAttributes => ({
   subscriptionExpiry: {
     enabled: process.env.SUBSCRIPTION_EXPIRY_ENABLED !== 'false',
   },
+  smartBinPaymentSync: {
+    enabled: process.env.SMART_BIN_PAYMENT_SYNC_ENABLED !== 'false',
+  },
 });
 
 const schema = Joi.object<Record<string, string>>({
@@ -172,6 +178,10 @@ const schema = Joi.object<Record<string, string>>({
     .optional(),
 
   SUBSCRIPTION_EXPIRY_ENABLED: Joi.string()
+    .valid('true', 'false')
+    .default('true'),
+
+  SMART_BIN_PAYMENT_SYNC_ENABLED: Joi.string()
     .valid('true', 'false')
     .default('true'),
 });
