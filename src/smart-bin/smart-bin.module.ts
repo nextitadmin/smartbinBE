@@ -13,11 +13,13 @@ import { Wallet, WalletSchema } from '@models/wallet.model';
 import { Transaction, TransactionSchema } from '@models/transaction.model';
 import { SmartBinService } from './smart-bin.service';
 import { SmartBinWorker } from './smart-bin.worker';
+import { SmartBinAmountController } from './smart-bin-amount.controller';
 import { AgentModule } from '@src/agent/agent.module';
 import { PaymentModule } from '@src/payment/payment.module';
 import { Facility, FacilitySchema } from '@models/facilities';
 import { TeamMember, TeamMemberSchema } from '../models/team.model';
 import { Lga, LgaSchema } from '@models/lgas.model';
+import { ServiceChargeModule } from '@src/service-charge/service-charge.module';
 
 @Module({
   imports: [
@@ -36,8 +38,9 @@ import { Lga, LgaSchema } from '@models/lgas.model';
     ]),
     AgentModule,
     PaymentModule,
+    ServiceChargeModule,
   ],
-  controllers: [],
+  controllers: [SmartBinAmountController],
   providers: [SmartBinService, SmartBinWorker],
   exports: [SmartBinService],
 })

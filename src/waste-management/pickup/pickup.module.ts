@@ -15,6 +15,7 @@ import { PickupService } from './pickup.service';
 import { Pickup, PickupSchema } from '@models/pickup';
 import { PaymentModule } from '@src/payment/payment.module';
 import { PSPUsers, PSPUsersSchema } from '@models/psp-users.model';
+import { ServiceChargeModule } from '@src/service-charge/service-charge.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { PSPUsers, PSPUsersSchema } from '@models/psp-users.model';
       { name: PSPUsers.name, schema: PSPUsersSchema },
     ]),
     PaymentModule,
+    ServiceChargeModule,
   ],
   providers: [PickupService],
   exports: [PickupService],

@@ -36,6 +36,8 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PspUsersDocument, PSPUsers } from '@models/psp-users.model';
 import { MdaPaymentService } from '@src/payment/mda-payment.service';
 import { PspTeamMember } from '@common/types';
+import { ServiceChargeService } from '@src/service-charge/service-charge.service';
+import { ServiceChargeKey } from '@models/service-charge.model';
 
 @Injectable()
 export class PickupService {
@@ -56,6 +58,7 @@ export class PickupService {
     private readonly pspMembersModel: Model<PspUsersDocument>,
     private readonly eventEmitter: EventEmitter2,
     private readonly mdaPaymentService: MdaPaymentService,
+    private readonly serviceChargeService: ServiceChargeService,
   ) {}
 
   //  findAll pickups
@@ -176,11 +179,15 @@ export class PickupService {
       }
     }
     const generateTransactionRef = generateRandomChars(10, 'alphanum');
+    const wasteBillAmount = await this.serviceChargeService.getAmount(
+      ServiceChargeKey.WasteBill,
+    );
     const [wastePickupApplicaiton, transaction] = await Promise.all([
       this.pickupModel.create({
         ...applicationData,
         accountId: new Types.ObjectId(accountId),
         accountType: accountType,
+        amount: wasteBillAmount,
         transactionReference:
           applicationData.transactionReference || generateTransactionRef,
 
@@ -196,7 +203,7 @@ export class PickupService {
         userId: String(accountId),
         transactionReference: generateTransactionRef,
         userType: accountType,
-        amount: 100000,
+        amount: wasteBillAmount,
         service: ServiceType.WasteDisposal,
         status: applicationData.transactionReference
           ? TransactionStatus.Successful

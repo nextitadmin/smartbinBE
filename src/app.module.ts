@@ -48,6 +48,7 @@ import { SmartBin, SmartBinSchema } from '@models/smart-bin.model';
 import { AppService } from './app.service';
 import { AppResponseInterceptor } from '@common/http';
 import { KycModule } from './kyc/kyc.module';
+import { ServiceChargeModule } from './service-charge/service-charge.module';
 
 @Module({
   imports: [
@@ -86,6 +87,7 @@ import { KycModule } from './kyc/kyc.module';
     LawmaModule,
     RbacModule,
     KycModule,
+    ServiceChargeModule,
     MongooseModule.forFeature([
       { name: SmartBin.name, schema: SmartBinSchema },
     ]),

@@ -65,6 +65,8 @@ import { timestamp } from 'rxjs';
 import { IsPhoneNumber } from 'class-validator';
 import { Lga } from '@models/lgas.model';
 import { MdaPaymentService } from '@src/payment/mda-payment.service';
+import { ServiceChargeService } from '@src/service-charge/service-charge.service';
+import { ServiceChargeKey } from '@models/service-charge.model';
 
 @Injectable()
 export class SmartBinService {
@@ -88,6 +90,7 @@ export class SmartBinService {
     private readonly teamMemberModel: Model<TeamMember>,
     @InjectModel(Lga.name) private readonly lgaModel: Model<Lga>,
     private readonly mdaPaymentService: MdaPaymentService,
+    private readonly serviceChargeService: ServiceChargeService,
   ) { }
 
   async getResidentBinApplication(residentId: string, page = 1, limit = 10) {
@@ -122,6 +125,12 @@ export class SmartBinService {
     };
   }
 
+  async getSmartBinAmount() {
+    return {
+      amount: await this.serviceChargeService.getAmount(ServiceChargeKey.SmartBin),
+    };
+  }
+
   async createBinApplication({
     accountId,
     accountType,
@@ -147,6 +156,9 @@ export class SmartBinService {
     }
 
     const generateTransactionRef = generateRandomChars(10, 'alphanum');
+    const smartBinAmount = await this.serviceChargeService.getAmount(
+      ServiceChargeKey.SmartBin,
+    );
     const newBinApplication = await Promise.all([
       this.smartbinModel.create({
         userId: String(accountId),
@@ -155,6 +167,7 @@ export class SmartBinService {
           applicationData.transactionReference || generateTransactionRef,
         branchId: applicationData.branchId,
         ...applicationData,
+        amount: smartBinAmount,
         paymentStatus: applicationData.transactionReference
           ? SmartBinPaymentStatus.Successful
           : SmartBinPaymentStatus.Unpaid,
@@ -170,7 +183,7 @@ export class SmartBinService {
         userId: String(accountId),
         transactionReference: generateTransactionRef,
         userType: accountType,
-        amount: DEFAULT_SMART_BIN_AMOUNT,
+        amount: smartBinAmount,
         service: ServiceType.SmartBinPurchase,
         status: applicationData.transactionReference
           ? TransactionStatus.Successful
@@ -270,6 +283,9 @@ export class SmartBinService {
       throw new NotFoundException('Facility not found');
     }
 
+    const smartBinAmount = await this.serviceChargeService.getAmount(
+      ServiceChargeKey.SmartBin,
+    );
     const payload: any = {
       userId: String(accountId),
       customerType: accountType,
@@ -278,6 +294,7 @@ export class SmartBinService {
       facilityId: facilty._id,
       binId: `#${generateRandomChars(4, 'number')}`,
       ...applicationData,
+      amount: smartBinAmount,
       paymentStatus: applicationData.transactionReference
         ? SmartBinPaymentStatus.Successful
         : SmartBinPaymentStatus.Unpaid,
@@ -304,7 +321,7 @@ export class SmartBinService {
         userId: String(accountId),
         transactionReference: generateTransactionRef,
         userType: accountType,
-        amount: DEFAULT_SMART_BIN_AMOUNT,
+        amount: smartBinAmount,
         service: ServiceType.SmartBinPurchase,
         status: applicationData.transactionReference
           ? TransactionStatus.Successful
@@ -1596,6 +1613,13 @@ export class SmartBinService {
 
     const linkedTransaction = await this.findLinkedTransaction(application);
     if (!linkedTransaction) {
+      if (application.paymentStatus === SmartBinPaymentStatus.Pending) {
+        await this.smartbinModel.updateOne(
+          { _id: application._id },
+          { $set: { paymentStatus: SmartBinPaymentStatus.Unpaid } },
+        );
+        return 'synced';
+      }
       return 'unpaid';
     }
 
@@ -1631,7 +1655,13 @@ export class SmartBinService {
     const claimedReferences = await this.getClaimedPaymentReferences(
       application._id,
     );
-    const amountCandidates = this.getApplicationAmountCandidates(application);
+    const configuredAmount = await this.serviceChargeService.getAmount(
+      ServiceChargeKey.SmartBin,
+    );
+    const amountCandidates = this.getApplicationAmountCandidates(
+      application,
+      configuredAmount,
+    );
     const createdAt = application.createdAt
       ? new Date(application.createdAt)
       : new Date(0);
@@ -1734,10 +1764,14 @@ export class SmartBinService {
       .filter(Boolean);
   }
 
-  private getApplicationAmountCandidates(application: any) {
+  private getApplicationAmountCandidates(
+    application: any,
+    configuredAmount?: number,
+  ) {
     return new Set(
       [
         application.amount,
+        configuredAmount,
         DEFAULT_SMART_BIN_AMOUNT,
         5000,
         100000,
@@ -1878,22 +1912,33 @@ export class SmartBinService {
   }
 
   private resolvePaymentStatus(application: any) {
-    if (application?.paymentStatus === SmartBinPaymentStatus.Successful) {
+    if (
+      application?.paymentStatus === SmartBinPaymentStatus.Successful ||
+      application?.payment?.status === TransactionStatus.Successful
+    ) {
       return SmartBinPaymentStatus.Successful;
     }
 
-    if (application?.payment?.status === TransactionStatus.Successful) {
-      return SmartBinPaymentStatus.Successful;
+    const mappedStatus = this.mapTransactionStatusToPaymentStatus(
+      application?.payment?.status,
+    );
+    if (
+      mappedStatus === SmartBinPaymentStatus.Failed ||
+      mappedStatus === SmartBinPaymentStatus.Abandoned
+    ) {
+      return mappedStatus;
     }
 
-    if (application?.paymentStatus) {
+    if (
+      application?.paymentStatus === SmartBinPaymentStatus.Failed ||
+      application?.paymentStatus === SmartBinPaymentStatus.Abandoned
+    ) {
       return application.paymentStatus;
     }
 
-    return (
-      this.mapTransactionStatusToPaymentStatus(application?.payment?.status) ||
-      SmartBinPaymentStatus.Unpaid
-    );
+    // A pending Smart Bin purchase transaction is created with the application
+    // and means payment has not been completed yet.
+    return SmartBinPaymentStatus.Unpaid;
   }
 
   private mapTransactionStatusToPaymentStatus(status?: string) {
@@ -1901,7 +1946,7 @@ export class SmartBinService {
       case TransactionStatus.Successful:
         return SmartBinPaymentStatus.Successful;
       case TransactionStatus.Pending:
-        return SmartBinPaymentStatus.Pending;
+        return SmartBinPaymentStatus.Unpaid;
       case TransactionStatus.Failed:
         return SmartBinPaymentStatus.Failed;
       case TransactionStatus.Abandoned:
