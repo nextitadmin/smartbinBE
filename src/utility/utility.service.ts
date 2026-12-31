@@ -7,7 +7,6 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Lga } from '@models/lgas.model';
 import { Model } from 'mongoose';
-import { response } from 'express';
 
 @Injectable()
 export class UtilityService implements OnModuleInit {
@@ -28,14 +27,8 @@ export class UtilityService implements OnModuleInit {
     return NIGERIAN_STATES;
   }
 
-  // getLgas(): string[] {
-  //   return LAGOS_LGAS;
-  // }
-
   async getLgas(): Promise<Lga[]> {
-    const lgas = await this.lgaModel.find().exec();
-    console.log(lgas); 
-    return lgas;
+    return this.lgaModel.find()
   }
   
 

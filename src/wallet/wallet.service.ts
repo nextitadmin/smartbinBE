@@ -197,8 +197,8 @@ export class WalletService {
       events.notifications.created,
       new NotificationEvent({
         userId: user.id,
-        title: 'Wallet Application',
-        text: `Your Wallet application has been charged and status has been updated.`,
+        title: 'Wallet Charge',
+        text: `Your Wallet has been charged ${amount} for ${transaction} Your new balance is ${wallet.available_balance}.`,
         type: NotificationType.WalletUpdate,
       }),
       // new SendInAppEvent({

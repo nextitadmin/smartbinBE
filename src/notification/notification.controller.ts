@@ -42,9 +42,8 @@ export class NotificationController {
 
   @Get('/settings')
   async getUserNotificationSettings(@AuthenticatedUser() user: AuthUser) {
-    const settings = await this.notificationService.getUserNotificationSettings(
-      user,
-    );
+    const settings =
+      await this.notificationService.getUserNotificationSettings(user);
     return new SuccessResponse('Notification settings retrieved', settings);
   }
 
@@ -63,23 +62,22 @@ export class NotificationController {
     description: 'The ID of the notification to update',
     example: '60c72b2f9b1e8d3f4c8b4567',
   })
+  @Patch('/read-all')
+  async markAllNotificationsAsRead(@AuthenticatedUser() user: AuthUser) {
+    const updated = await this.notificationService.markAllRead(user.id);
+    return new SuccessResponse('All notifications marked as read', updated);
+  }
+
   @Patch(':id')
   async updateNotification(
     @Param('id') id: string,
     @Body() updateNotificationDto: UpdateNotificationDto,
   ) {
-    const notificationUpdatte =
-      await this.notificationService.updateNotification({
-        id,
-        ...updateNotificationDto,
-      });
+    await this.notificationService.updateNotification({
+      id,
+      ...updateNotificationDto,
+    });
 
     return new SuccessResponse('Notification updated successfully', null);
-  }
-
-  @Patch('/read-all')
-  async markAllNotificationsAsRead(@AuthenticatedUser() user: AuthUser) {
-    const updated = await this.notificationService.markAllRead(user.id);
-    return new SuccessResponse('All notifications marked as read', updated);
   }
 }

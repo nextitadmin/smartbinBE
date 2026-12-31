@@ -1,4 +1,11 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { PaymentService } from './payment.service';
 import { ApiTags } from '@nestjs/swagger';
 import { SuccessResponse } from '@common/http';
@@ -6,6 +13,7 @@ import { Public } from '@common/guards/public.guard';
 import { Auth, AuthenticatedUser } from '@common/decorators/auth.decorator';
 import { AuthUser } from '@common/types';
 import { SkipThrottle } from '@nestjs/throttler';
+import { TransactionStatus } from '@models/transaction.model';
 
 @ApiTags('Payments')
 @Controller({
@@ -43,6 +51,11 @@ export class PaymentController {
     @AuthenticatedUser() user: AuthUser,
   ) {
     const response = await this.paymentService.tsq(reference, user.id);
+    if (response.status !== TransactionStatus.Successful) {
+      throw new UnprocessableEntityException(
+        `Payment is ${response.status}`,
+      );
+    }
     return new SuccessResponse('Payment verified successfully', response);
   }
 }

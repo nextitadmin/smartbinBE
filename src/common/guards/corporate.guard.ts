@@ -6,7 +6,6 @@ import {
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
-// // import { CustomerService } from '../../customer/customer.service';
 import { Request } from 'express';
 import { AuthUser, CorporateUser } from '../types';
 import { UserRole } from '@models/types';
@@ -41,7 +40,6 @@ export class CorporateAuthGuard implements CanActivate {
     const request = ctx.switchToHttp().getRequest();
     const [, token] = request.headers?.authorization?.split(' ') ?? [];
 
-    console.log('token', token);
     const isBlacklisted = await this.cacheService.get(`blacklist:${token}`);
     if (isBlacklisted) {
       throw new UnauthorizedException('not authenticated!');
