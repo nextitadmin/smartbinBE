@@ -30,6 +30,16 @@ export class ReconciliationController {
     );
   }
 
+  @Get('payments')
+  async getPayments(@Query() filters: ReconciliationFilterDto) {
+    const result = await this.reconciliationService.getPayments(filters);
+    return new PaginatedSuccessResponse(
+      'Payments fetched successfully',
+      result.data,
+      result.paging,
+    );
+  }
+
   @Get('pending-bills/:billId')
   async getPendingBill(@Param('billId') billId: string) {
     const bill = await this.reconciliationService.getPendingBill(billId);

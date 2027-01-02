@@ -159,6 +159,9 @@ export class SmartBinService {
     const smartBinAmount = await this.serviceChargeService.getAmount(
       ServiceChargeKey.SmartBin,
     );
+    const lgaObjectId = await this.resolveLgaId(
+      applicationData.localGovernmentArea,
+    );
     const newBinApplication = await Promise.all([
       this.smartbinModel.create({
         userId: String(accountId),
@@ -167,6 +170,7 @@ export class SmartBinService {
           applicationData.transactionReference || generateTransactionRef,
         branchId: applicationData.branchId,
         ...applicationData,
+        ...(lgaObjectId ? { lga_id: lgaObjectId } : {}),
         amount: smartBinAmount,
         paymentStatus: applicationData.transactionReference
           ? SmartBinPaymentStatus.Successful
@@ -307,9 +311,12 @@ export class SmartBinService {
       ],
     };
 
-    const lgaId = (applicationData as any).localGovernmentArea || (applicationData as any).localGovernment;
+    const lgaId = await this.resolveLgaId(
+      (applicationData as any).localGovernmentArea ||
+        (applicationData as any).localGovernment,
+    );
     if (lgaId) {
-      payload.lga_id = new Types.ObjectId(lgaId);
+      payload.lga_id = lgaId;
       delete payload.localGovernmentArea;
       delete payload.localGovernment;
     }
@@ -468,23 +475,53 @@ export class SmartBinService {
       matchStage.binType = filters.binType;
     }
 
-    const totalApplications =
-      await this.smartbinModel.countDocuments(matchStage);
+    const applications = await this.smartbinModel
+      .find(matchStage)
+      .populate('lga_id', 'name')
+      .sort({ createdAt: -1 })
+      .lean();
+    const totalApplications = applications.length;
+    const deliveredApplications = applications.filter((app) =>
+      [SmartbinStatus.Delivered, SmartbinStatus.Activated].includes(
+        app.status as SmartbinStatus,
+      ),
+    ).length;
     const allLgas = await this.lgaModel.find().select('_id name').lean();
-    const smartbinUsersByLGAFromDB = await this.smartbinModel.aggregate([
-      {
-        $match: matchStage,
-      },
-      {
-        $group: {
-          _id: '$lga_id',
-          count: { $sum: 1 },
-        },
-      },
-    ]);
-    const lgaCounts = new Map(
-      smartbinUsersByLGAFromDB.map((item) => [String(item._id), item.count]),
+    const lgaNameById = new Map(
+      allLgas.map((lga) => [String(lga._id), lga.name]),
     );
+
+    const resolvedApplications = await Promise.all(
+      applications.map(async (app) => {
+        const populatedLga = app?.lga_id as any;
+        let lgaId = populatedLga?._id
+          ? String(populatedLga._id)
+          : populatedLga
+            ? String(populatedLga)
+            : null;
+        let lgaName = populatedLga?.name || (lgaId ? lgaNameById.get(lgaId) : null);
+
+        if (!lgaName) {
+          const customerLgaId = await this.inferCustomerLgaId(
+            app.userId as Types.ObjectId,
+            app.customerType as UserRole,
+          );
+          if (customerLgaId) {
+            lgaId = customerLgaId;
+            lgaName = lgaNameById.get(customerLgaId) || null;
+          }
+        }
+
+        return { app, lgaId, lgaName };
+      }),
+    );
+
+    const lgaCounts = new Map<string, number>();
+    resolvedApplications.forEach(({ lgaId }) => {
+      if (!lgaId) return;
+      lgaCounts.set(lgaId, (lgaCounts.get(lgaId) || 0) + 1);
+    });
+
     const smartbinUsersByLGA = allLgas.map((lga) => ({
       lga_id: String(lga._id),
       lgaName: lga.name,
@@ -493,15 +530,27 @@ export class SmartBinService {
 
     smartbinUsersByLGA.sort((a, b) => b.count - a.count);
 
-    const recentRecords = await this.smartbinModel
-      .find(matchStage)
-      .populate('lga_id', 'name')
-      .sort({ createdAt: -1 })
-      .limit(5)
-      .lean();
+    const deliveredStatuses = [
+      SmartbinStatus.Delivered,
+      SmartbinStatus.Activated,
+    ];
+    const recentlyDelivered = resolvedApplications
+      .filter(({ app }) =>
+        deliveredStatuses.includes(app.status as SmartbinStatus),
+      )
+      .sort((a, b) => {
+        const aTime = new Date(
+          a.app.deliveredOn || a.app.updatedAt || a.app.createdAt || 0,
+        ).getTime();
+        const bTime = new Date(
+          b.app.deliveredOn || b.app.updatedAt || b.app.createdAt || 0,
+        ).getTime();
+        return bTime - aTime;
+      })
+      .slice(0, 5);
 
     const records = await Promise.all(
-      recentRecords.map(async (app) => {
+      recentlyDelivered.map(async ({ app, lgaName }) => {
         const customerName = await this.inferCustomerName(
           app.userId as Types.ObjectId,
           app.customerType as UserRole,
@@ -513,12 +562,12 @@ export class SmartBinService {
           id: String(app._id),
           customerName,
           deliveredBy: app?.assignedTo || null,
-          date: app.deliveredOn || app.createdAt,
+          date: app.deliveredOn || app.updatedAt || app.createdAt,
           address: app.address,
           binType: app.binType,
           binId: app.binId,
           quantity: app.quantity || 1,
-          lga: (app?.lga_id as any)?.name || null,
+          lga: lgaName || null,
           status: app.status,
           dateAssigned:
             statusDates[SmartbinStatus.ScheduledForDelivery] || null,
@@ -530,6 +579,7 @@ export class SmartBinService {
 
     return {
       totalApplications,
+      deliveredApplications,
       smartbinUsersByLGA,
       records,
     };
@@ -971,6 +1021,40 @@ export class SmartBinService {
     }
 
     return order;
+  }
+
+  private async resolveLgaId(value?: string) {
+    if (!value) return null;
+
+    if (Types.ObjectId.isValid(value) && String(new Types.ObjectId(value)) === value) {
+      return new Types.ObjectId(value);
+    }
+
+    const lga = await this.lgaModel
+      .findOne({ name: { $regex: `^${escapeRegex(value)}$`, $options: 'i' } })
+      .select('_id')
+      .lean();
+
+    return lga?._id || null;
+  }
+
+  private async inferCustomerLgaId(
+    userId: Types.ObjectId,
+    customerType: UserRole,
+  ): Promise<string | null> {
+    let customer: any;
+    if (customerType === UserRole.Resident) {
+      customer = await this.residentModel.findById(userId).select('lgaId').lean();
+    } else if (customerType === UserRole.Corporate) {
+      customer = await this.corporateModel.findById(userId).select('lga').lean();
+    } else if (customerType === UserRole.Agent) {
+      customer = await this.agentModel.findById(userId).select('lgaId').lean();
+    } else if (customerType === UserRole.Facility) {
+      customer = await this.facilityModel.findById(userId).select('lgaId').lean();
+    }
+
+    const lgaId = customer?.lgaId || customer?.lga;
+    return lgaId ? String(lgaId) : null;
   }
 
   private async inferCustomerName(

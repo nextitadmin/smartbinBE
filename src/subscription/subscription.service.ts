@@ -1,10 +1,18 @@
 import { AuthUser } from '@common/types';
 import { SubscriptionPlan } from '@models/subscription-plan.model';
 import { Subscription, SubscriptionStatus } from '@models/subscription.model';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { SubscribePlanDTO } from './dto/subscription.dto';
+import {
+  CreateSubscriptionPlanDto,
+  UpdateSubscriptionPlanDto,
+} from './dto/subscription-plan.dto';
 import { Transaction, TransactionStatus } from '@models/transaction.model';
 
 @Injectable()
@@ -19,7 +27,95 @@ export class SubscriptionService {
   ) {}
 
   async getPlans() {
-    return this.subscriptionPlans.find().select('name price interval duration');
+    return this.subscriptionPlans
+      .find()
+      .select('name price interval duration')
+      .sort({ duration: 1, interval: 1 });
+  }
+
+  async createPlan(dto: CreateSubscriptionPlanDto) {
+    const existing = await this.subscriptionPlans.findOne({
+      name: dto.name.trim(),
+    });
+    if (existing) {
+      throw new BadRequestException('A subscription plan with this name already exists');
+    }
+
+    return this.subscriptionPlans.create({
+      name: dto.name.trim(),
+      price: dto.price,
+      duration: dto.duration,
+      interval: dto.interval,
+    });
+  }
+
+  async updatePlan(id: string, dto: UpdateSubscriptionPlanDto) {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid subscription plan id');
+    }
+
+    if (
+      dto.name === undefined &&
+      dto.price === undefined &&
+      dto.duration === undefined &&
+      dto.interval === undefined
+    ) {
+      throw new BadRequestException('Provide at least one field to update');
+    }
+
+    if (dto.name) {
+      const existing = await this.subscriptionPlans.findOne({
+        name: dto.name.trim(),
+        _id: { $ne: id },
+      });
+      if (existing) {
+        throw new BadRequestException(
+          'A subscription plan with this name already exists',
+        );
+      }
+    }
+
+    const plan = await this.subscriptionPlans
+      .findByIdAndUpdate(
+        id,
+        {
+          $set: {
+            ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+            ...(dto.price !== undefined ? { price: dto.price } : {}),
+            ...(dto.duration !== undefined ? { duration: dto.duration } : {}),
+            ...(dto.interval !== undefined ? { interval: dto.interval } : {}),
+          },
+        },
+        { new: true },
+      )
+      .select('name price interval duration');
+
+    if (!plan) {
+      throw new NotFoundException('Subscription plan not found');
+    }
+
+    return plan;
+  }
+
+  async deletePlan(id: string) {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid subscription plan id');
+    }
+
+    const plan = await this.subscriptionPlans.findById(id);
+    if (!plan) {
+      throw new NotFoundException('Subscription plan not found');
+    }
+
+    const inUse = await this.subscriptions.exists({ plan: plan._id });
+    if (inUse) {
+      throw new BadRequestException(
+        'This subscription plan cannot be deleted because it is already in use',
+      );
+    }
+
+    await this.subscriptionPlans.findByIdAndDelete(id);
+    return { id };
   }
 
   async getStatus(user: AuthUser) {

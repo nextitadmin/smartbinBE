@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import { SubscriptionService } from './subscription.service';
 import { SubscriptionController } from './subscription.controller';
+import { AdminSubscriptionController } from './admin-subscription.controller';
 import { SubscribePlanSeed } from './subscription.seed';
 import { SubscriptionWorker } from './subscription.worker';
+import { AuthModule } from '@src/lawma/auth/auth.module';
 import { MongooseModule } from '@nestjs/mongoose';
 import {
   SubscriptionPlan,
@@ -35,8 +37,9 @@ import { AgentModule } from '@src/agent/agent.module';
     CorporateModule,
     FacilityManagerModule,
     AgentModule,
+    AuthModule,
   ],
-  controllers: [SubscriptionController],
+  controllers: [SubscriptionController, AdminSubscriptionController],
   providers: [SubscriptionService, SubscriptionWorker, SubscribePlanSeed],
   exports: [SubscriptionService],
 })

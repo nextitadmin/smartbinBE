@@ -77,8 +77,9 @@ export class ReconciliationService {
       },
     ]);
 
+    const paidMatch = { status: TransactionStatus.Successful, ...dateMatch };
     const [paid] = await this.transactionModel.aggregate([
-      { $match: { status: TransactionStatus.Successful, ...dateMatch } },
+      { $match: paidMatch },
       {
         $group: {
           _id: null,
@@ -87,6 +88,19 @@ export class ReconciliationService {
         },
       },
     ]);
+
+    const paidByService = await this.transactionModel.aggregate([
+      { $match: paidMatch },
+      {
+        $group: {
+          _id: '$service',
+          totalAmount: { $sum: '$amount' },
+        },
+      },
+    ]);
+    const amountByService = new Map(
+      paidByService.map((item) => [item._id, item.totalAmount ?? 0]),
+    );
 
     return {
       unpaidBills: {
@@ -97,6 +111,8 @@ export class ReconciliationService {
         count: paid?.count ?? 0,
         totalAmount: paid?.totalAmount ?? 0,
       },
+      binPurchase: amountByService.get('Smart Bin Purchase') ?? 0,
+      wasteDisposal: amountByService.get('Waste Bin Disposal') ?? 0,
     };
   }
 
@@ -127,6 +143,37 @@ export class ReconciliationService {
     const data = bills.map((bill, index) => ({
       serialNumber: (page - 1) * limit + index + 1,
       ...this.toBillRow(bill),
+    }));
+
+    return { data, paging };
+  }
+
+  async getPayments(filters: ReconciliationFilterDto) {
+    const page = Math.max(1, Number(filters.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(filters.limit) || 10));
+    const match = this.buildPaymentMatch(filters);
+
+    const [total, payments] = await Promise.all([
+      this.transactionModel.countDocuments(match).exec(),
+      this.transactionModel
+        .find(match)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean()
+        .exec(),
+    ]);
+
+    const paging: Paging = {
+      page,
+      size: limit,
+      total,
+      pages: Math.ceil(total / limit) || 0,
+    };
+
+    const data = payments.map((payment, index) => ({
+      serialNumber: (page - 1) * limit + index + 1,
+      ...this.toPaymentRow(payment),
     }));
 
     return { data, paging };
@@ -180,6 +227,25 @@ export class ReconciliationService {
     return match;
   }
 
+  private buildPaymentMatch(filters: ReconciliationFilterDto) {
+    const match: Record<string, any> = {
+      status: TransactionStatus.Successful,
+      ...this.buildDateMatch(filters),
+    };
+
+    const search = filters.search?.trim();
+    if (search) {
+      const pattern = new RegExp(escapeRegex(search), 'i');
+      match.$or = [
+        { transactionReference: pattern },
+        { transactionId: pattern },
+        { service: pattern },
+      ];
+    }
+
+    return match;
+  }
+
   private toBillRow(bill: any) {
     return {
       billId: bill.billId,
@@ -189,6 +255,23 @@ export class ReconciliationService {
       amount: bill.amount,
       status: bill.status,
       dueDate: bill.dueDate,
+      date: bill.createdAt,
+      createdAt: bill.createdAt,
+    };
+  }
+
+  private toPaymentRow(payment: any) {
+    return {
+      paymentId: payment.transactionId || payment.transactionReference,
+      name: payment.metadata?.customerName ?? payment.metadata?.tenantName ?? null,
+      payerId: String(payment.userId),
+      service: payment.service,
+      amount: payment.amount,
+      status: payment.status,
+      paymentMethod: payment.paymentMethod,
+      transactionRef: payment.transactionReference,
+      date: payment.completedAt || payment.createdAt,
+      createdAt: payment.createdAt,
     };
   }
 }

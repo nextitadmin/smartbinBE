@@ -58,8 +58,9 @@ export class SuperAdminService {
 
   async getSuperAdminDashboard(filters?: DashboardFiltersDto) {
     // derive date range from filters
-    const { filter, year, pspId, lgaId } = filters || {};
+    const { filter, pspId, lgaId } = filters || {};
     const now = new Date();
+    const year = filters?.year ? Number(filters.year) : now.getFullYear();
     let startDate: Date | undefined;
     let endDate: Date | undefined;
 
@@ -79,16 +80,23 @@ export class SuperAdminService {
         endDate = now;
         break;
       case DashboardFilterType.THIS_YEAR:
-        startDate = new Date(year || now.getFullYear(), 0, 1);
-        endDate = new Date((year || now.getFullYear()) + 1, 0, 1);
+        startDate = new Date(year, 0, 1);
+        endDate = new Date(year + 1, 0, 1);
         break;
       case DashboardFilterType.YTD:
-        startDate = new Date(year || now.getFullYear(), 0, 1);
+        startDate = new Date(year, 0, 1);
         endDate = now;
         break;
       default:
         // no date filtering
         break;
+    }
+
+    const userDateMatch: Record<string, any> = {};
+    if (startDate && endDate) {
+      userDateMatch.createdAt = { $gte: startDate, $lt: endDate };
+    } else if (startDate) {
+      userDateMatch.createdAt = { $gte: startDate };
     }
 
     const [
@@ -98,11 +106,11 @@ export class SuperAdminService {
       facilityManagerCount,
       totalTeamMembers,
     ] = await Promise.all([
-      this.residentModel.countDocuments().exec(),
-      this.agentModel.countDocuments().exec(),
-      this.corporateModel.countDocuments().exec(),
-      this.facilityModel.countDocuments().exec(),
-      this.teamMemberModel.countDocuments().exec(),
+      this.residentModel.countDocuments(userDateMatch).exec(),
+      this.agentModel.countDocuments(userDateMatch).exec(),
+      this.corporateModel.countDocuments(userDateMatch).exec(),
+      this.facilityModel.countDocuments(userDateMatch).exec(),
+      this.teamMemberModel.countDocuments(userDateMatch).exec(),
     ]);
 
     const totalRegisteredUsers =
@@ -124,62 +132,34 @@ export class SuperAdminService {
       dateMatch.createdAt = { $gte: startDate, $lt: endDate };
     else if (startDate && !endDate) dateMatch.createdAt = { $gte: startDate };
 
-    // Bin requests with breakdown by type and status
+    const deliveredStatuses = [
+      SmartbinStatus.Delivered,
+      SmartbinStatus.Activated,
+    ];
+
+    // Bin requests are counted by application createdAt.
     const binRequestsPipeline: PipelineStage[] = [
-      {
-        $match: {
-          ...dateMatch,
-        },
-      },
+      { $match: { ...dateMatch } },
       {
         $facet: {
           pendingBinRequests: [
-            {
-              $match: {
-                status: SmartbinStatus.Pending,
-              },
-            },
-            {
-              $count: 'count',
-            },
+            { $match: { status: SmartbinStatus.Pending } },
+            { $count: 'count' },
           ],
           deliveredBinRequests: [
-            {
-              $match: {
-                status: SmartbinStatus.Delivered,
-              },
-            },
-            {
-              $count: 'count',
-            },
+            { $match: { status: { $in: deliveredStatuses } } },
+            { $count: 'count' },
           ],
-          totalBinRequests: [
-            {
-              $count: 'count',
-            },
-          ],
+          totalBinRequests: [{ $count: 'count' }],
           smartBinCount: [
-            {
-              $match: {
-                binType: BinType.Smart,
-              },
-            },
-            {
-              $count: 'count',
-            },
+            { $match: { binType: BinType.Smart } },
+            { $count: 'count' },
           ],
           nonSmartBinCount: [
-            {
-              $match: {
-                binType: BinType.Non_Smart,
-              },
-            },
-            {
-              $count: 'count',
-            },
+            { $match: { binType: BinType.Non_Smart } },
+            { $count: 'count' },
           ],
           binStatusBreakdown: [
-            { $match: dateMatch },
             {
               $group: {
                 _id: '$status',
@@ -198,8 +178,54 @@ export class SuperAdminService {
       binRequests?.deliveredBinRequests?.[0]?.count || 0;
     const smartBinCount = binRequests?.smartBinCount?.[0]?.count || 0;
     const nonSmartBinCount = binRequests?.nonSmartBinCount?.[0]?.count || 0;
-    // Bin request status breakdown
     const binStatusBreakdown = binRequests?.binStatusBreakdown || [];
+
+    // Delivered bins are counted by delivery date, not request createdAt.
+    const deliveredDateMatch: Record<string, unknown> = {};
+    if (startDate && endDate) {
+      deliveredDateMatch.deliveredAt = { $gte: startDate, $lt: endDate };
+    } else if (startDate) {
+      deliveredDateMatch.deliveredAt = { $gte: startDate };
+    }
+
+    const deliveredPipeline: PipelineStage[] = [
+      { $match: { status: { $in: deliveredStatuses } } },
+      {
+        $addFields: {
+          deliveredAt: { $ifNull: ['$deliveredOn', '$updatedAt'] },
+        },
+      },
+      ...(Object.keys(deliveredDateMatch).length
+        ? [{ $match: deliveredDateMatch }]
+        : []),
+      {
+        $facet: {
+          total: [{ $count: 'count' }],
+          smart: [
+            { $match: { binType: BinType.Smart } },
+            { $count: 'count' },
+          ],
+          nonSmart: [
+            { $match: { binType: BinType.Non_Smart } },
+            { $count: 'count' },
+          ],
+          byStatus: [
+            {
+              $group: {
+                _id: '$status',
+                count: { $sum: 1 },
+              },
+            },
+          ],
+        },
+      },
+    ];
+    const [deliveredBins] =
+      await this.smartbinModel.aggregate(deliveredPipeline);
+    const deliveredTotal = deliveredBins?.total?.[0]?.count || 0;
+    const deliveredSmartCount = deliveredBins?.smart?.[0]?.count || 0;
+    const deliveredNonSmartCount = deliveredBins?.nonSmart?.[0]?.count || 0;
+    const deliveredStatusBreakdown = deliveredBins?.byStatus || [];
 
     // Revenue data - total, bin purchase, waste disposal
     const transactionDateMatch: any = { status: TransactionStatus.Successful };
@@ -208,38 +234,29 @@ export class SuperAdminService {
     else if (startDate && !endDate)
       transactionDateMatch.createdAt = { $gte: startDate };
 
-    const [totalRevenue, binPurchaseRevenue, wasteDisposalRevenue] =
-      await Promise.all([
-        // total revenue in range or full year
-        (async () => {
-          if (startDate) {
-            const res = await this.transactionModel.aggregate([
-              { $match: transactionDateMatch },
-              { $group: { _id: null, total: { $sum: '$amount' } } },
-            ]);
-            return res?.[0]?.total || 0;
-          }
-          return this.getYearlyRevenue(new Date().getFullYear());
-        })(),
-        this.transactionModel.aggregate([
-          {
-            $match: {
-              ...transactionDateMatch,
-              service: ServiceType.SmartBinPurchase,
-            },
+    const [binPurchaseRevenue, wasteDisposalRevenue] = await Promise.all([
+      this.transactionModel.aggregate([
+        {
+          $match: {
+            ...transactionDateMatch,
+            service: ServiceType.SmartBinPurchase,
           },
-          { $group: { _id: null, total: { $sum: '$amount' } } },
-        ]),
-        this.transactionModel.aggregate([
-          {
-            $match: {
-              ...transactionDateMatch,
-              service: ServiceType.WasteDisposal,
-            },
+        },
+        { $group: { _id: null, total: { $sum: '$amount' } } },
+      ]),
+      this.transactionModel.aggregate([
+        {
+          $match: {
+            ...transactionDateMatch,
+            service: ServiceType.WasteDisposal,
           },
-          { $group: { _id: null, total: { $sum: '$amount' } } },
-        ]),
-      ]);
+        },
+        { $group: { _id: null, total: { $sum: '$amount' } } },
+      ]),
+    ]);
+    const totalRevenue =
+      (binPurchaseRevenue[0]?.total || 0) +
+      (wasteDisposalRevenue[0]?.total || 0);
 
     const totalPSPCompanies = await this.pspModel.countDocuments().exec();
 
@@ -340,14 +357,21 @@ export class SuperAdminService {
     const binStatusObj = binStatusBreakdown.reduce((acc, item) => {
       acc[item._id] = item.count;
       return acc;
-    }, statusDefaults);
+    }, { ...statusDefaults });
 
-    // Bin delivered: object with smart/non-smart splitting and delivery status
+    const deliveredStatusObj = deliveredStatusBreakdown.reduce(
+      (acc, item) => {
+        acc[item._id] = item.count;
+        return acc;
+      },
+      { ...statusDefaults },
+    );
+
     const binDelivered = {
-      total: deliveredBinRequests,
-      smart: binRequests?.smartBinCount?.[0]?.count || 0,
-      nonSmart: binRequests?.nonSmartBinCount?.[0]?.count || 0,
-      byStatus: binStatusObj,
+      total: deliveredTotal,
+      smart: deliveredSmartCount,
+      nonSmart: deliveredNonSmartCount,
+      byStatus: deliveredStatusObj,
     };
 
     return {

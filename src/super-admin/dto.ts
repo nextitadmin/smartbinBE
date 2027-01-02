@@ -1,4 +1,4 @@
-import { IsOptional, IsNumber, Min } from 'class-validator';
+import { IsOptional, IsNumber, IsEnum } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -13,6 +13,7 @@ export enum DashboardFilterType {
 export class DashboardFiltersDto {
    @ApiPropertyOptional({ enum: DashboardFilterType })
    @IsOptional()
+   @IsEnum(DashboardFilterType)
    filter?: DashboardFilterType;
 
    @ApiPropertyOptional()
@@ -25,6 +26,8 @@ export class DashboardFiltersDto {
 
    @ApiPropertyOptional()
    @IsOptional()
+   @Type(() => Number)
+   @IsNumber()
    year?: number;
 }
 
